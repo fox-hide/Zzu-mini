@@ -1,0 +1,9 @@
+{
+  "name": "zzuEnergy",
+  "version": "1.0.0",
+  "description": "ecard 302 补位：照明/空调双表计 + 校园卡余额合并查询",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

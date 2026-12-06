@@ -1,0 +1,32 @@
+<demo-banner />
+
+<view class="topbar-note" wx:if="{{updatedText}}">更新于 {{updatedText}}</view>
+
+<view class="card">
+  <view class="row">
+    <view class="flex1">
+      <view class="muted">绩点</view>
+      <view class="gpa-value">{{gpa != null ? gpa : '—'}}</view>
+    </view>
+    <view class="flex1">
+      <view class="muted">排名 / 总人数</view>
+      <view class="gpa-value">{{rank != null ? rank + ' / ' + total : '—'}}</view>
+    </view>
+  </view>
+  <view class="muted" style="margin-top: 12rpx;">排名为学校返回口径</view>
+</view>
+
+<view class="card">
+  <view class="title">课程成绩</view>
+  <view wx:if="{{grades.length === 0}}" class="empty-state">
+    <view class="empty-icon">📄</view>
+    <view>本学期暂无成绩</view>
+  </view>
+  <view wx:for="{{grades}}" wx:key="index" class="grade-item">
+    <view class="flex1">
+      <view class="grade-name">{{item.courseNameZh}}</view>
+      <view class="muted grade-meta">{{item.semesterName}} · {{item.credits}} 学分 · {{item.studyType}}</view>
+    </view>
+    <view class="grade-score">{{item.finalGrade}}</view>
+  </view>
+</view>

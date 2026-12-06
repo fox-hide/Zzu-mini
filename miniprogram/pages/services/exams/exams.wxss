@@ -1,0 +1,20 @@
+.exam-item {
+  display: flex;
+  align-items: center;
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid #f0f1f3;
+}
+
+.exam-name {
+  font-size: 28rpx;
+}
+
+.exam-meta {
+  font-size: 22rpx;
+  margin-top: 4rpx;
+}
+
+.exam-place {
+  text-align: right;
+  font-size: 26rpx;
+}

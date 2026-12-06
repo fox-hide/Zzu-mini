@@ -1,0 +1,11 @@
+{
+  "navigationBarTitleText": "空教室",
+  "navigationBarBackgroundColor": "#ffffff",
+  "navigationBarTextStyle": "black",
+  "backgroundColor": "#f4f6fb",
+  "backgroundTextStyle": "dark",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "demo-banner": "/components/demo-banner/demo-banner"
+  }
+}

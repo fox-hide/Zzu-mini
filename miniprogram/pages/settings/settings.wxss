@@ -1,0 +1,25 @@
+.trust-row {
+  display: flex;
+  align-items: center;
+  margin-top: 24rpx;
+}
+
+.trust-label {
+  margin-left: 12rpx;
+  font-size: 26rpx;
+  color: #5f6368;
+}
+
+.set-item {
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid #f0f1f3;
+}
+
+.set-item:last-child {
+  border-bottom: none;
+}
+
+.about-text {
+  font-size: 22rpx;
+  line-height: 1.7;
+}

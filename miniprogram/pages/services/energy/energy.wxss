@@ -1,0 +1,29 @@
+.energy-value {
+  font-size: 48rpx;
+  font-weight: 700;
+  margin-top: 12rpx;
+}
+
+.energy-unit {
+  font-size: 26rpx;
+  font-weight: 400;
+  color: #8a8a8e;
+}
+
+.field-label {
+  font-size: 26rpx;
+  color: #5f6368;
+  margin-bottom: 12rpx;
+}
+
+.field-input {
+  height: 80rpx;
+  padding: 0 20rpx;
+  border-radius: 12rpx;
+  background: #f5f6f8;
+}
+
+.error-tip {
+  color: #e53935;
+  font-size: 24rpx;
+}

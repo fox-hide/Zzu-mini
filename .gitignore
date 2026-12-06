@@ -1,0 +1,29 @@
+# 敏感配置（真实学号/密码/房间号/设备ID，禁止入库）
+.env
+.env.*
+!.env.example
+
+# 微信开发者工具私有配置
+project.private.config.json
+
+# 依赖
+node_modules/
+miniprogram_npm/
+
+# 云函数本地依赖
+cloudfunctions/**/node_modules/
+
+# 系统 / 编辑
+.DS_Store
+Thumbs.db
+*.log
+
+# 私钥 / 证书
+*.pem
+*.key
+*.p12
+*.pfx
+
+# IDE
+.idea/
+.vscode/

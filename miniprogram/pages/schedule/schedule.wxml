@@ -1,0 +1,96 @@
+<view class="page schedule-page">
+  <demo-banner />
+
+  <!-- 周切换卡（浅色卡片 + 蓝色点缀） -->
+  <view class="week-card">
+    <view class="week-row">
+      <view class="week-arrow" hover-class="week-arrow-hover" bindtap="prevWeek">‹</view>
+      <view class="week-center" bindtap="goCurrentWeek">
+        <view class="week-title-row">
+          <text class="week-title">第 {{viewWeek}} 周</text>
+          <text class="week-badge" wx:if="{{viewWeek === currentWeek}}">本周</text>
+        </view>
+        <view class="week-range">{{weekRangeLabel || '日期同步中'}}</view>
+      </view>
+      <view class="week-arrow" hover-class="week-arrow-hover" bindtap="nextWeek">›</view>
+    </view>
+    <view class="week-meta">
+      <text class="week-count">{{loading ? '正在加载课表…' : total + ' 节课 · ' + sourceText}}</text>
+      <text class="week-link" bindtap="goCurrentWeek">回到本周</text>
+    </view>
+  </view>
+
+  <view class="banner" wx:if="{{errorText}}">{{errorText}}</view>
+  <view class="banner warn" wx:elif="{{stale}}">离线快照 · 更新于 {{updatedText || '未知时间'}}</view>
+
+  <!-- 时间轴网格 -->
+  <view class="grid-card" wx:if="{{days.length > 0}}">
+    <view class="time-col">
+      <view class="time-corner">节次</view>
+      <view class="time-cell" wx:for="{{unitTimes}}" wx:key="unit" style="height:{{unitHeight}}rpx">
+        <text class="unit-no">{{item.unit}}</text>
+        <text class="unit-time">{{item.start}}</text>
+      </view>
+    </view>
+
+    <view class="day-col" wx:for="{{days}}" wx:key="weekday">
+      <view class="day-head {{item.isToday ? 'is-today' : ''}}">
+        <text class="day-name">{{item.label}}</text>
+        <text class="day-date">{{item.dateLabel}}</text>
+      </view>
+      <view class="day-body" style="height:{{gridHeight}}rpx">
+        <view
+          class="course-block tone-{{course.tone}}"
+          wx:for="{{item.courses}}"
+          wx:for-item="course"
+          wx:key="id"
+          style="{{course.style}}"
+          data-id="{{course.id}}"
+          bindtap="openDetail"
+          hover-class="course-hover"
+        >
+          <text class="course-name">{{course.shortName}}</text>
+          <text class="course-room" wx:if="{{course.roomShort}}">{{course.roomShort}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="grid-tip" wx:if="{{total > 0}}">点击课程块查看详情 · 同课程多教室会合并展示</view>
+  <view class="grid-empty" wx:if="{{total === 0 && !loading}}">本周暂无课程安排</view>
+  <view class="grid-empty" wx:if="{{loading && total === 0}}">正在加载课表…</view>
+</view>
+
+<!-- 课程详情 -->
+<view class="modal-mask" wx:if="{{showDetail}}" bindtap="closeDetail">
+  <view class="detail-card" catchtap="noop">
+    <view class="detail-ribbon tone-{{detail.tone}}"></view>
+    <view class="detail-head">
+      <view class="detail-name">{{detail.name}}</view>
+      <view class="detail-close" bindtap="closeDetail">×</view>
+    </view>
+    <view class="detail-row">
+      <text class="detail-label">上课时间</text>
+      <text class="detail-value">{{detail.timeText}}</text>
+    </view>
+    <view class="detail-row">
+      <text class="detail-label">上课地点</text>
+      <view class="detail-value">
+        <view wx:for="{{detail.rooms}}" wx:key="*this" class="room-line">{{item}}</view>
+      </view>
+    </view>
+    <view class="detail-row">
+      <text class="detail-label">任课教师</text>
+      <text class="detail-value">{{detail.teacherName}}</text>
+    </view>
+    <view class="detail-row">
+      <text class="detail-label">教学周</text>
+      <text class="detail-value">{{detail.weekText}}</text>
+    </view>
+    <view class="detail-actions">
+      <view class="detail-ghost" bindtap="closeDetail">关闭</view>
+      <view class="detail-primary" bindtap="addTaskFromCourse">添加今日任务</view>
+    </view>
+    <view class="detail-tip">任务只保存在本机 zzu:v1:tasks</view>
+  </view>
+</view>

@@ -1,0 +1,63 @@
+const request = require('../../../utils/request');
+const snapshot = require('../../../store/snapshot');
+const dateUtil = require('../../../utils/date');
+
+Page({
+  data: {
+    balance: null,
+    updatedText: '',
+    loading: false,
+    error: '',
+  },
+
+  onShow() {
+    this.renderCache();
+    // 演示模式：直接拉示例余额
+    if (request.isMockEnabled() && !this._autoTried) {
+      this._autoTried = true;
+      this.onRefresh();
+    }
+  },
+
+  renderCache() {
+    const cached = snapshot.readSnapshot('energy');
+    if (cached && cached.data.card && cached.data.card.balance != null) {
+      this.setData({
+        balance: cached.data.card.balance,
+        updatedText: dateUtil.formatRelative(cached.savedAt),
+      });
+    } else {
+      this.setData({ balance: null, updatedText: '' });
+    }
+  },
+
+  // 卡余额与电费共用 zzuEnergy 云函数；这里允许直接刷新，不必先去电费页
+  async onRefresh() {
+    if (!request.getUserToken() && !request.isMockEnabled()) {
+      wx.navigateTo({ url: '/pages/login/login' });
+      return;
+    }
+    this.setData({ loading: true, error: '' });
+    const rooms = snapshot.getRooms();
+    try {
+      const data = await snapshot.fetchEnergy(request.getUserToken(), rooms.lightRoom, rooms.acRoom);
+      const resolvedLight = (data && data.lightRoom) || rooms.lightRoom;
+      const resolvedAc = data && typeof data.acRoom === 'string' ? data.acRoom : rooms.acRoom;
+      if (resolvedLight && (resolvedLight !== rooms.lightRoom || resolvedAc !== rooms.acRoom)) {
+        snapshot.saveRooms({ lightRoom: resolvedLight, acRoom: resolvedAc });
+      }
+      this.setData({
+        balance: data.card ? data.card.balance : null,
+        updatedText: '刚刚',
+        loading: false,
+        error: '',
+      });
+    } catch (e) {
+      this.setData({ error: (e && e.message) || '余额刷新失败', loading: false });
+    }
+  },
+
+  goEnergy() {
+    wx.navigateTo({ url: '/pages/services/energy/energy' });
+  },
+});

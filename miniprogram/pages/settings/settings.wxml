@@ -1,0 +1,52 @@
+<demo-banner />
+
+<view class="card">
+  <view class="row">
+    <view class="flex1">
+      <view class="title">{{demoMode ? '演示模式' : (userName ? (userName + ' 同学') : (loggedIn ? '已登录' : '未登录'))}}</view>
+      <view class="muted" style="margin-top: 8rpx;" wx:if="{{demoMode}}">当前展示示例数据，不需要登录</view>
+      <view class="muted" style="margin-top: 8rpx;" wx:if="{{identity && !demoMode}}">身份：{{identity}}</view>
+      <view class="muted" style="margin-top: 8rpx;">设备 ID：{{demoMode ? '演示设备' : ('···' + deviceLast4)}}</view>
+      <view class="muted" wx:if="{{loggedIn}}">
+        信任状态：{{trustStatus === true ? '可信设备' : (trustStatus === false ? '未信任' : '未知')}}
+      </view>
+      <view class="muted" wx:if="{{sessionText}}">登录有效期：剩余 {{sessionText}}</view>
+    </view>
+    <view>
+      <button wx:if="{{demoMode}}" class="btn" size="mini" bindtap="onExitDemo">退出演示</button>
+      <button wx:elif="{{!loggedIn}}" class="btn" size="mini" bindtap="goLogin">去登录</button>
+      <button wx:else class="btn" size="mini" bindtap="onLogout">退出登录</button>
+    </view>
+  </view>
+
+  <view wx:if="{{loggedIn && !demoMode}}" class="trust-row">
+    <switch checked="{{trustStatus === true}}" bindchange="onTrustToggle" color="#1a73e8" />
+    <text class="trust-label">信任此设备（下次免短信）</text>
+  </view>
+</view>
+
+<view class="card">
+  <view class="set-item row" bindtap="onSync">
+    <view class="flex1">手动同步</view>
+    <view class="muted">{{syncing ? '同步中…' : '›'}}</view>
+  </view>
+  <view class="set-item row" wx:if="{{!demoMode}}" bindtap="onClearCache">
+    <view class="flex1">清除数据缓存（保留登录）</view>
+    <view class="muted">›</view>
+  </view>
+  <view class="set-item row" bindtap="onPrivacy">
+    <view class="flex1">用户隐私保护指引</view>
+    <view class="muted">›</view>
+  </view>
+  <view class="set-item row" wx:if="{{!demoMode}}" bindtap="onResetDevice">
+    <view class="flex1">重置设备标识</view>
+    <view class="muted">›</view>
+  </view>
+</view>
+
+<view class="card">
+  <view class="muted about-text">
+    郑州大学轻量校园小程序（非官方）。仅做只读查询，不提供选课/评教/充值/缴费。
+    密码仅本地加密后直连学校认证，不上云、不落盘。数据来源为学校教务/一卡通系统。
+  </view>
+</view>

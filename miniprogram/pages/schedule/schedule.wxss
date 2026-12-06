@@ -1,0 +1,411 @@
+/* 课表页：蓝色周卡 + 时间轴网格 */
+.schedule-page {
+  padding: 20rpx 0 40rpx;
+}
+
+/* ---------- 周切换卡（浅色） ---------- */
+.week-card {
+  margin: 0 24rpx 20rpx;
+  padding: 26rpx 26rpx 18rpx;
+  border: 1rpx solid #e9eff9;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #f5f9ff 0%, #ffffff 62%);
+  box-shadow: 0 10rpx 26rpx rgba(23, 32, 51, 0.05);
+}
+
+.week-row {
+  display: flex;
+  align-items: center;
+}
+
+.week-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border: 1rpx solid #e6edf8;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2rpx 8rpx rgba(23, 32, 51, 0.04);
+  color: #5b6b85;
+  font-size: 38rpx;
+  line-height: 1;
+}
+
+.week-arrow-hover {
+  background: #eef4ff;
+  color: #1456c4;
+}
+
+.week-center {
+  flex: 1;
+  text-align: center;
+}
+
+.week-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.week-title {
+  color: #1456c4;
+  font-size: 34rpx;
+  font-weight: 700;
+  letter-spacing: 0.5rpx;
+}
+
+.week-badge {
+  margin-left: 12rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 6rpx;
+  background: #e8f0fe;
+  color: #1456c4;
+  font-size: 18rpx;
+  font-weight: 600;
+}
+
+.week-range {
+  margin-top: 6rpx;
+  color: #98a1b0;
+  font-size: 21rpx;
+}
+
+.week-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #eef2f8;
+  color: #8a93a3;
+  font-size: 20rpx;
+}
+
+.week-link {
+  color: #1456c4;
+  font-weight: 600;
+}
+
+/* ---------- 提示条 ---------- */
+.banner {
+  margin: 0 24rpx 16rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 14rpx;
+  background: #fff0f1;
+  color: #c62f3a;
+  font-size: 21rpx;
+}
+
+.banner.warn {
+  background: #fff7e8;
+  color: #9a6200;
+}
+
+/* ---------- 网格 ---------- */
+.grid-card {
+  display: flex;
+  margin: 0 24rpx;
+  overflow: hidden;
+  border-radius: 16rpx;
+  background: #ffffff;
+  box-shadow: 0 6rpx 20rpx rgba(20, 40, 80, 0.05);
+}
+
+.time-col {
+  flex: 0 0 62rpx;
+  width: 62rpx;
+  background: #fafbfe;
+  border-right: 1rpx solid #edf1f8;
+}
+
+.time-corner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 84rpx;
+  border-bottom: 1rpx solid #edf1f8;
+  color: #98a1b0;
+  font-size: 19rpx;
+}
+
+.time-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1rpx solid #f5f7fb;
+}
+
+.unit-no {
+  color: #4b5565;
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.unit-time {
+  margin-top: 2rpx;
+  color: #b0b8c6;
+  font-size: 15rpx;
+}
+
+.day-col {
+  flex: 1 1 0;
+  min-width: 0;
+  border-right: 1rpx solid #f1f4f9;
+}
+
+.day-col:last-child {
+  border-right: none;
+}
+
+.day-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 84rpx;
+  border-bottom: 1rpx solid #edf1f8;
+  background: #ffffff;
+}
+
+.day-head.is-today {
+  background: #edf3ff;
+}
+
+.day-name {
+  color: #4b5565;
+  font-size: 21rpx;
+  font-weight: 500;
+}
+
+.day-head.is-today .day-name {
+  color: #1456c4;
+  font-weight: 700;
+}
+
+.day-date {
+  margin-top: 2rpx;
+  color: #b0b8c6;
+  font-size: 18rpx;
+}
+
+.day-head.is-today .day-date {
+  color: #4d7fd8;
+}
+
+.day-body {
+  position: relative;
+  background-color: #ffffff;
+}
+
+.course-block {
+  position: absolute;
+  left: 4rpx;
+  right: 4rpx;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 6rpx 5rpx;
+  overflow: hidden;
+  border-radius: 10rpx;
+  color: #ffffff;
+  box-shadow: 0 4rpx 10rpx rgba(20, 60, 130, 0.18);
+}
+
+.course-hover {
+  opacity: 0.82;
+}
+
+.course-name {
+  color: #ffffff;
+  font-size: 18rpx;
+  font-weight: 600;
+  line-height: 1.22;
+  word-break: break-all;
+}
+
+.course-room {
+  margin-top: 3rpx;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 15rpx;
+  line-height: 1.2;
+  word-break: break-all;
+}
+
+.tone-0 {
+  background: linear-gradient(160deg, #4f8cff, #2f6bea);
+}
+
+.tone-1 {
+  background: linear-gradient(160deg, #2fc28d, #169b6c);
+}
+
+.tone-2 {
+  background: linear-gradient(160deg, #ffad4d, #f08c00);
+}
+
+.tone-3 {
+  background: linear-gradient(160deg, #9b7bff, #7554e8);
+}
+
+.tone-4 {
+  background: linear-gradient(160deg, #ff7b72, #e5484d);
+}
+
+.grid-tip {
+  padding: 20rpx 30rpx 0;
+  color: #a0a8b8;
+  font-size: 20rpx;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.grid-empty {
+  margin: 20rpx 24rpx;
+  padding: 40rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  color: #8792a6;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+/* ---------- 课程详情 ---------- */
+.modal-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 99;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(12, 20, 38, 0.45);
+}
+
+.detail-card {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 38rpx 34rpx 40rpx;
+  overflow: hidden;
+  border-radius: 28rpx 28rpx 0 0;
+  background: #ffffff;
+  box-shadow: 0 -20rpx 60rpx rgba(12, 20, 38, 0.18);
+}
+
+.detail-ribbon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10rpx;
+}
+
+.detail-ribbon.tone-0 {
+  background: #2f6bea;
+}
+
+.detail-ribbon.tone-1 {
+  background: #169b6c;
+}
+
+.detail-ribbon.tone-2 {
+  background: #f08c00;
+}
+
+.detail-ribbon.tone-3 {
+  background: #7554e8;
+}
+
+.detail-ribbon.tone-4 {
+  background: #e5484d;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.detail-name {
+  flex: 1;
+  padding-right: 20rpx;
+  color: #172033;
+  font-size: 34rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.detail-close {
+  flex: 0 0 52rpx;
+  height: 52rpx;
+  color: #a0a8b8;
+  font-size: 44rpx;
+  line-height: 46rpx;
+  text-align: center;
+}
+
+.detail-row {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 24rpx;
+}
+
+.detail-label {
+  flex: 0 0 140rpx;
+  color: #9aa3b2;
+  font-size: 24rpx;
+}
+
+.detail-value {
+  flex: 1;
+  color: #263247;
+  font-size: 25rpx;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.room-line {
+  display: block;
+}
+
+.detail-actions {
+  display: flex;
+  margin-top: 30rpx;
+}
+
+.detail-ghost {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 78rpx;
+  margin-right: 16rpx;
+  border: 1rpx solid #d6e0f0;
+  border-radius: 16rpx;
+  color: #4b5565;
+  font-size: 24rpx;
+}
+
+.detail-primary {
+  display: flex;
+  flex: 1.4;
+  align-items: center;
+  justify-content: center;
+  height: 78rpx;
+  border-radius: 16rpx;
+  background: #1456c4;
+  color: #ffffff;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.detail-tip {
+  margin-top: 20rpx;
+  color: #b2bac8;
+  font-size: 20rpx;
+  text-align: center;
+}

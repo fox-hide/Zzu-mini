@@ -1,0 +1,16 @@
+<demo-banner />
+
+<view class="topbar-note" wx:if="{{updatedText}}">更新于 {{updatedText}}</view>
+
+<view class="card balance-card">
+  <view class="muted">校园卡余额</view>
+  <view class="balance-value" wx:if="{{balance != null}}">{{balance}}<text class="balance-unit"> 元</text></view>
+  <view class="muted" wx:else>暂无数据</view>
+  <view class="balance-note muted">余额来自一卡通电费接口（ykt_balance / balance）</view>
+  <button class="btn" loading="{{loading}}" disabled="{{loading}}" bindtap="onRefresh" style="margin-top: 28rpx;">刷新余额</button>
+  <view wx:if="{{error}}" class="balance-error">{{error}}</view>
+</view>
+
+<view class="card" bindtap="goEnergy">
+  <view class="primary">前往宿舍电费页绑定 / 刷新 →</view>
+</view>

@@ -1,0 +1,27 @@
+.gpa-value {
+  font-size: 48rpx;
+  font-weight: 700;
+  margin-top: 8rpx;
+}
+
+.grade-item {
+  display: flex;
+  align-items: center;
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid #f0f1f3;
+}
+
+.grade-name {
+  font-size: 28rpx;
+}
+
+.grade-meta {
+  font-size: 22rpx;
+  margin-top: 4rpx;
+}
+
+.grade-score {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1f2329;
+}

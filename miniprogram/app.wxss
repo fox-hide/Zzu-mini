@@ -1,0 +1,91 @@
+page {
+  background: #f5f6f8;
+  font-size: 28rpx;
+  color: #1f2329;
+  line-height: 1.5;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin: 16rpx 24rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.flex1 {
+  flex: 1;
+  min-width: 0;
+}
+
+.muted {
+  color: #8a8a8e;
+}
+
+.primary {
+  color: #1a73e8;
+}
+
+.danger {
+  color: #e53935;
+}
+
+.warn {
+  color: #fb8c00;
+}
+
+.title {
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.subtitle {
+  font-size: 24rpx;
+  color: #8a8a8e;
+}
+
+.btn {
+  display: block;
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border-radius: 16rpx;
+  background: #1a73e8;
+  color: #fff;
+  font-size: 30rpx;
+}
+
+.btn[disabled] {
+  background: #b9d4f8;
+  color: #fff;
+}
+
+.btn-outline {
+  background: #fff;
+  color: #1a73e8;
+  border: 1rpx solid #1a73e8;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 120rpx 40rpx;
+  color: #8a8a8e;
+}
+
+.empty-state .empty-icon {
+  font-size: 80rpx;
+  margin-bottom: 24rpx;
+}
+
+.topbar-note {
+  padding: 12rpx 24rpx;
+  font-size: 24rpx;
+  color: #8a8a8e;
+  background: #eef2f7;
+}

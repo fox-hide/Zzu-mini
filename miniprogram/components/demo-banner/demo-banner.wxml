@@ -1,0 +1,1 @@
+<view class="demo-banner" wx:if="{{show}}">演示数据 · 仅供审核 / 预览</view>

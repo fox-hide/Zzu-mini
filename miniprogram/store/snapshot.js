@@ -1,0 +1,241 @@
+// 统一快照管理：先读本地缓存秒开渲染，再后台静默刷新；离线快照兜底。
+const cache = require('../utils/cache');
+const request = require('../utils/request');
+const dateUtil = require('../utils/date');
+const { isMockEnabled, MOCK_ENERGY, MOCK_TASKS } = require('../utils/mock');
+
+const JWXT = request.DOMAINS.jwxt;
+const INFO = request.DOMAINS.info;
+
+const TTL = {
+  term: 24 * 3600 * 1000,
+  timetable: 24 * 3600 * 1000,
+  energy: 15 * 60 * 1000,
+  card: 60 * 60 * 1000,
+  grades: 24 * 3600 * 1000,
+  exams: 6 * 3600 * 1000,
+  catalog: 7 * 24 * 3600 * 1000,
+  rooms: 10 * 60 * 1000,
+};
+
+function readSnapshot(key) {
+  return cache.readCache(key);
+}
+
+function writeSnapshot(key, data, ttlMs) {
+  return cache.writeCache(key, data, ttlMs);
+}
+
+function normalizeTerm(d) {
+  if (!d) return null;
+  return {
+    id: d.id,
+    name: d.nameZh || d.name || d.semesterName || '',
+    startDate: dateUtil.formatDate(dateUtil.parseDate(d.startDate || d.beginDate)),
+    endDate: dateUtil.formatDate(dateUtil.parseDate(d.endDate)),
+  };
+}
+
+async function fetchTerm() {
+  const data = await request.get(`${JWXT}/eams-micro-server/api/v1/semester/current-semester`);
+  const term = normalizeTerm(data);
+  if (term) writeSnapshot('term', term, TTL.term);
+  return term;
+}
+
+// 优先 getWeekOfTeaching；失败按学期 startDate 本地推算
+async function fetchWeek(term) {
+  try {
+    const today = dateUtil.todayStr();
+    const res = await request.get(
+      `${INFO}/portal-api/v1/calendar/share/schedule/getWeekOfTeaching?today=${today}`
+    );
+    const week = res && res.data && res.data.date && res.data.date[0];
+    if (week) return Number(week);
+  } catch (e) {
+    // 忽略，走本地推算
+  }
+  if (term && term.startDate) return dateUtil.computeWeekIndex(term.startDate, new Date());
+  return null;
+}
+
+// 拉取学期 + 教学周，合并写入 term 快照
+async function loadTermWithWeek() {
+  // 总是拉取最新学期，避免用到 mock / 旧学期的缓存导致按错误学期拉课表
+  let term = null;
+  try {
+    term = await fetchTerm();
+  } catch (e) {
+    const cached = readSnapshot('term');
+    term = cached ? cached.data : null;
+  }
+  const week = await fetchWeek(term);
+  const merged = Object.assign({}, term || {}, { currentWeek: week });
+  writeSnapshot('term', merged, TTL.term);
+  return merged;
+}
+
+async function fetchTimetable(termId, week) {
+  const url = `${JWXT}/eams-micro-server/api/v1/lesson/student/course-table/${termId}?hasExperiment=true`;
+  const data = await request.get(url);
+  writeSnapshot(`timetable:${termId}:${week}`, data || [], TTL.timetable);
+  return data || [];
+}
+
+// 解析本周课表：按 weekIndex === currentWeek 过滤，同课程同时段多教室合并 rooms[]
+function parseTimetable(raw, week) {
+  const sessions = [];
+  const seen = new Map();
+  for (const cls of raw || []) {
+    const course = cls.course || {};
+    for (const s of cls.schedules || []) {
+      if (Number(s.weekIndex) !== Number(week)) continue;
+      const weekday = Number(s.weekday);
+      const startUnit = Number(s.startUnit);
+      const endUnit = Number(s.endUnit) || startUnit;
+      // 脏数据（缺星期 / 缺节次）直接跳过，避免课表渲染出错位块
+      if (!(weekday >= 1 && weekday <= 7) || !(startUnit >= 1) || !(endUnit >= startUnit)) continue;
+      const key = `${course.code || course.nameZh}|${weekday}|${startUnit}|${endUnit}`;
+      const roomName = s.room && s.room.nameZh ? s.room.nameZh : '';
+      if (seen.has(key)) {
+        const existing = seen.get(key);
+        if (roomName && existing.rooms.indexOf(roomName) < 0) existing.rooms.push(roomName);
+        continue;
+      }
+      const session = {
+        id: `${course.code || course.nameZh || 'course'}-${weekday}-${startUnit}-${endUnit}`,
+        courseId: course.code || '',
+        name: course.nameZh || '',
+        teacher: s.teacherName || '',
+        rooms: roomName ? [roomName] : [],
+        building: (s.room && s.room.building && s.room.building.nameZh) || '',
+        campus: (s.room && s.room.campus && s.room.campus.nameZh) || '',
+        weekday,
+        startUnit,
+        endUnit,
+        span: endUnit - startUnit + 1,
+        date: s.date || '',
+      };
+      sessions.push(session);
+      seen.set(key, session);
+    }
+  }
+  return sessions;
+}
+
+// 电费 + 卡余额：走 zzuEnergy 云函数（mock 模式下返回示例数据）
+async function fetchEnergy(userToken, lightRoom, acRoom) {
+  if (isMockEnabled()) {
+    writeSnapshot('energy', MOCK_ENERGY.data, TTL.energy);
+    return MOCK_ENERGY.data;
+  }
+  if (!wx.cloud) {
+    throw new Error('当前基础库不支持云开发，无法查询一卡通');
+  }
+  if (!userToken) {
+    throw new Error('登录已过期，请重新登录');
+  }
+  let res;
+  try {
+    res = await wx.cloud.callFunction({
+      name: 'zzuEnergy',
+      data: { userToken, lightRoom: lightRoom || '', acRoom: acRoom || '' },
+    });
+  } catch (e) {
+    throw new Error('云函数调用失败：请确认已部署 zzuEnergy 并配置云开发环境');
+  }
+  const result = res && res.result;
+  if (!result) {
+    throw new Error('云函数返回为空，请检查 zzuEnergy 是否部署成功');
+  }
+  if (result.code !== 'OK') {
+    if (result.code === 'INVALID_TOKEN') {
+      try {
+        const app = getApp();
+        if (app && app.handleAuthExpired) app.handleAuthExpired();
+      } catch (e) {}
+    }
+    throw new Error(result.message || '电费查询失败');
+  }
+  const data = result.data || {};
+  if (!data.energy || !data.energy.light) {
+    throw new Error('云函数返回数据不完整，请检查部署版本');
+  }
+  writeSnapshot('energy', data, TTL.energy);
+  return data;
+}
+
+async function fetchExams() {
+  const data = await request.get(`${JWXT}/eams-micro-server/api/v1/exam/student/exam`);
+  const list = data || [];
+  writeSnapshot('exams', list, TTL.exams);
+  return list;
+}
+
+async function fetchGrades() {
+  const data = await request.get(`${JWXT}/eams-micro-server/api/v1/grade/student/grades`);
+  const list = data || [];
+  writeSnapshot('grades', list, TTL.grades);
+  return list;
+}
+
+async function fetchGpa() {
+  const data = await request.get(`${JWXT}/eams-micro-server/api/v1/grade/student/gpa-rank`);
+  const gpa = data || {};
+  writeSnapshot('gpa', gpa, TTL.grades);
+  return gpa;
+}
+
+// 用户信息：{ identity: 'STUDENT', user: { nameZh, nameEn } }
+async function fetchUserInfo() {
+  const data = await request.get(`${JWXT}/eams-door/api/v1/portal/home/user-info`);
+  writeSnapshot('user', data || {}, TTL.term);
+  return data || {};
+}
+
+// 房间绑定（照明/空调表计）
+function getRooms() {
+  // 演示模式不读取/覆盖真实房间号
+  if (isMockEnabled()) {
+    return { lightRoom: 'DEMO-LIGHT', acRoom: 'DEMO-AC' };
+  }
+  const r = cache.readCache('rooms');
+  return (r && r.data) || { lightRoom: '', acRoom: '' };
+}
+
+function saveRooms(rooms) {
+  if (isMockEnabled()) return;
+  cache.writeCache('rooms', rooms, Infinity);
+}
+
+// 本地任务 zzu:v1:tasks
+function getTasks() {
+  if (isMockEnabled()) return MOCK_TASKS;
+  const r = cache.readCache('tasks');
+  return r && Array.isArray(r.data) ? r.data : [];
+}
+
+function saveTasks(tasks) {
+  if (isMockEnabled()) return;
+  cache.writeCache('tasks', tasks, Infinity);
+}
+
+module.exports = {
+  readSnapshot,
+  writeSnapshot,
+  fetchTerm,
+  fetchWeek,
+  loadTermWithWeek,
+  fetchTimetable,
+  parseTimetable,
+  fetchEnergy,
+  fetchExams,
+  fetchGrades,
+  fetchGpa,
+  fetchUserInfo,
+  getRooms,
+  saveRooms,
+  getTasks,
+  saveTasks,
+  TTL,
+};

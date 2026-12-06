@@ -1,0 +1,52 @@
+<demo-banner />
+
+<view class="topbar-note" wx:if="{{updatedText}}">更新于 {{updatedText}}</view>
+
+<view class="card">
+  <view class="row">
+    <view class="flex1">
+      <view class="title">照明</view>
+      <view class="energy-value" wx:if="{{energy && energy.light && energy.light.quantity != null}}">
+        {{energy.light.quantity}}<text class="energy-unit"> 度</text>
+      </view>
+      <view class="muted" wx:else>暂无数据</view>
+    </view>
+    <view class="muted" wx:if="{{energy && energy.light && energy.light.price != null}}">
+      {{energy.light.price}} 元/度
+    </view>
+  </view>
+</view>
+
+<view class="card">
+  <view class="row">
+    <view class="flex1">
+      <view class="title">空调</view>
+      <view class="energy-value" wx:if="{{energy && energy.ac && energy.ac.quantity != null}}">
+        {{energy.ac.quantity}}<text class="energy-unit"> 度</text>
+      </view>
+      <view class="muted" wx:else>该楼暂无空调表计</view>
+    </view>
+    <view class="muted" wx:if="{{energy && energy.ac && energy.ac.price != null}}">
+      {{energy.ac.price}} 元/度
+    </view>
+  </view>
+</view>
+
+<view class="card">
+  <view class="title">校园卡余额</view>
+  <view class="energy-value" wx:if="{{card && card.balance != null}}">{{card.balance}}<text class="energy-unit"> 元</text></view>
+  <view class="muted" wx:else>暂无数据</view>
+</view>
+
+<view class="card">
+  <view class="muted" style="margin-bottom: 16rpx;">房间号格式为 area-building--unit-room。照明留空时，进入页面会自动用一卡通返回的默认照明房间并回填；空调默认按「照明房号 + 4000、表位 +1」自动推导（如 425 → 4425），也可手动填写覆盖。电费需先部署 zzuEnergy 云函数。</view>
+  <view class="field-label">照明表计房间号（留空自动获取）</view>
+  <input class="field-input" placeholder="如 101-42--83-425，可留空" value="{{lightRoom}}" bindinput="onLightInput" />
+  <view class="field-label" style="margin-top: 24rpx;">空调表计房间号（默认自动推导）</view>
+  <input class="field-input" placeholder="留空自动按照明房号 + 4000 推导" value="{{acRoom}}" bindinput="onAcInput" />
+  <view class="row" style="margin-top: 24rpx;">
+    <button class="btn btn-outline flex1" style="margin-right: 16rpx;" bindtap="onSaveRooms">保存房间</button>
+    <button class="btn flex1" loading="{{loading}}" disabled="{{loading}}" bindtap="onRefresh">刷新</button>
+  </view>
+  <view wx:if="{{error}}" class="error-tip" style="margin-top: 16rpx;">{{error}}</view>
+</view>

@@ -1,0 +1,49 @@
+<view class="login-wrap">
+  <view class="login-head">
+    <view class="login-title">郑大轻量</view>
+    <view class="login-sub">非官方 · 只读 · 离线可看</view>
+  </view>
+
+  <view class="card">
+    <view class="field">
+      <view class="field-label">学号</view>
+      <input class="field-input" type="text" placeholder="请输入学号" value="{{studentId}}"
+        data-field="studentId" bindinput="onInput" />
+    </view>
+    <view class="field">
+      <view class="field-label">密码</view>
+      <input class="field-input" password placeholder="请输入统一认证密码" value="{{password}}"
+        data-field="password" bindinput="onInput" />
+    </view>
+
+    <view wx:if="{{mfaNeeded}}" class="field">
+      <view class="field-label">短信验证码（已发送，请查收）</view>
+      <input class="field-input" type="number" placeholder="请输入短信验证码" value="{{mfaCode}}"
+        data-field="mfaCode" bindinput="onInput" />
+    </view>
+
+    <view class="trust-row" wx:if="{{!mfaNeeded}}">
+      <switch checked="{{trust}}" bindchange="onTrustChange" color="#1a73e8" />
+      <text class="trust-label">信任此设备（仅免短信验证）</text>
+    </view>
+
+    <view class="agree-row" wx:if="{{!mfaNeeded}}">
+      <view class="agree-check {{agreed ? 'checked' : ''}}" bindtap="toggleAgree">{{agreed ? '✓' : ''}}</view>
+      <view class="agree-text" bindtap="toggleAgree">我已阅读并同意</view>
+      <text class="agree-link" catchtap="openPrivacy">《用户隐私保护指引》</text>
+    </view>
+
+    <view wx:if="{{error}}" class="error-tip">{{error}}</view>
+
+    <button wx:if="{{!mfaNeeded}}" class="btn login-btn" loading="{{loading}}" disabled="{{loading}}" bindtap="onLogin">
+      登录
+    </button>
+    <button wx:else class="btn login-btn" loading="{{loading}}" disabled="{{loading}}" bindtap="onMfaSubmit">
+      提交验证码
+    </button>
+
+    <view class="demo-entry" wx:if="{{!mfaNeeded}}" bindtap="enterDemo">演示模式（审核 / 预览）</view>
+  </view>
+
+  <view class="login-note">登录状态会保留 120 小时，期间再次打开小程序无需重复登录。密码仅在本地加密后直连学校认证，不经过任何中间服务器。</view>
+</view>

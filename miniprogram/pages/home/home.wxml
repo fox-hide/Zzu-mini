@@ -1,0 +1,139 @@
+<view class="page home-page">
+  <demo-banner />
+
+  <!-- 问候卡 -->
+  <view class="hello-card">
+    <view class="hello-row">
+      <view class="flex1">
+        <view class="hello-greeting">{{greeting}}，{{userName || '同学'}}</view>
+        <view class="hello-meta">
+          <text wx:if="{{weekIndex}}">第 {{weekIndex}} 周</text>
+          <text wx:else>课表未同步</text>
+          <text class="hello-sep" wx:if="{{todayLabel}}">·</text>
+          <text wx:if="{{todayLabel}}">{{todayLabel}}</text>
+        </view>
+      </view>
+      <view class="hello-avatar">{{avatarText}}</view>
+    </view>
+    <view class="hello-foot">
+      <text class="hello-term">{{termName || '郑州大学 · 校园助手'}}</text>
+      <view class="sync-pill {{isOffline ? 'offline' : ''}}">
+        <view class="sync-dot"></view>
+        <text>{{isOffline ? '离线快照' : (updatedText === '刚刚' ? '刚刚更新' : (updatedText ? '更新于 ' + updatedText : '待同步'))}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 下一节课 -->
+  <view class="card next-card" wx:if="{{nextClass}}" bindtap="goSchedule">
+    <view class="next-head">
+      <view class="next-label">下一节课</view>
+      <view class="next-status {{nextClass.state}}">{{nextClass.status}}</view>
+    </view>
+    <view class="next-main">
+      <view class="next-accent" style="background: {{nextClass.color}};"></view>
+      <view class="flex1">
+        <view class="next-name">{{nextClass.name}}</view>
+        <view class="next-meta">{{nextClass.unit}} · {{nextClass.time}}</view>
+        <view class="next-place">{{nextClass.place}}</view>
+      </view>
+    </view>
+  </view>
+  <view class="card next-card empty" wx:else bindtap="goSchedule">
+    <view class="next-head">
+      <view class="next-label">下一节课</view>
+    </view>
+    <view class="next-empty-title">今天没有课了</view>
+    <view class="next-empty-sub">去空教室自习，或处理一下今日任务</view>
+  </view>
+
+  <!-- 快捷卡：电费 / 校园卡 / 考试 -->
+  <view class="quick-row">
+    <view class="quick-card" bindtap="goEnergy">
+      <view class="quick-top">
+        <view class="quick-icon energy">电</view>
+        <view class="quick-label">宿舍电费</view>
+      </view>
+      <view class="quick-value" wx:if="{{energy && energy.light}}">
+        {{energy.light.quantity}}<text class="quick-unit">度</text>
+      </view>
+      <view class="quick-value" wx:else>--</view>
+      <view class="quick-sub" wx:if="{{energy && energy.ac}}">空调 {{energy.ac.quantity}} 度</view>
+      <view class="quick-sub" wx:if="{{energy && !energy.ac}}">暂无空调表计</view>
+      <view class="quick-sub" wx:if="{{!energy}}">未绑定房间</view>
+    </view>
+
+    <view class="quick-card" bindtap="goCard">
+      <view class="quick-top">
+        <view class="quick-icon wallet">卡</view>
+        <view class="quick-label">校园卡</view>
+      </view>
+      <view class="quick-value" wx:if="{{card && card.balance != null}}">
+        {{card.balance}}<text class="quick-unit">元</text>
+      </view>
+      <view class="quick-value" wx:else>--</view>
+      <view class="quick-sub" wx:if="{{card && card.balance != null}}">当前余额</view>
+      <view class="quick-sub" wx:else>暂无数据</view>
+    </view>
+
+    <view class="quick-card" bindtap="goExams">
+      <view class="quick-top">
+        <view class="quick-icon exam">考</view>
+        <view class="quick-label">考试</view>
+      </view>
+      <view class="quick-value" wx:if="{{examCount > 0}}">{{examCount}}<text class="quick-unit">场</text></view>
+      <view class="quick-value" wx:else>暂无</view>
+      <view class="quick-sub" wx:if="{{examCount > 0}}">待考安排</view>
+      <view class="quick-sub" wx:else>近期无考试</view>
+    </view>
+  </view>
+
+  <!-- 今日时间轴 -->
+  <view class="card">
+    <view class="section-head">
+      <view class="section-title">今日时间轴</view>
+      <view class="section-extra">{{timeline.length}} 项</view>
+    </view>
+    <view wx:if="{{timeline.length === 0}}" class="empty-line">今天没有安排</view>
+    <view wx:for="{{timeline}}" wx:key="id" class="timeline-item">
+      <view class="timeline-rail">
+        <view class="timeline-dot" style="background: {{item.color}};"></view>
+        <view class="timeline-line" wx:if="{{index < timeline.length - 1}}"></view>
+      </view>
+      <view class="flex1 timeline-body">
+        <view class="timeline-head">
+          <text class="timeline-title">{{item.title}}</text>
+          <text class="timeline-time">{{item.time || '待办'}}</text>
+        </view>
+        <view class="timeline-sub">{{item.subtitle || item.dateTime}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 今日任务 -->
+  <view class="card">
+    <view class="section-head">
+      <view class="section-title">今日任务</view>
+      <view class="section-extra">{{tasks.length}} 项</view>
+    </view>
+    <view class="task-add">
+      <input
+        class="task-input"
+        placeholder="添加一条今日任务…"
+        placeholder-class="task-placeholder"
+        value="{{newTaskTitle}}"
+        confirm-type="done"
+        bindinput="onTaskInput"
+        bindconfirm="onAddTask"
+      />
+      <view class="task-add-btn" bindtap="onAddTask">+</view>
+    </view>
+    <view wx:if="{{tasks.length === 0}}" class="empty-line">暂无任务</view>
+    <view wx:for="{{tasks}}" wx:key="id" class="task-item" data-id="{{item.id}}" bindtap="onToggleTask">
+      <view class="task-check {{item.done ? 'done' : ''}}">{{item.done ? '✓' : ''}}</view>
+      <view class="flex1 {{item.done ? 'task-done-text' : ''}} task-title">{{item.title}}</view>
+      <view class="muted task-due">{{item.due || ''}}</view>
+      <view class="task-del" data-id="{{item.id}}" catchtap="onDeleteTask" hover-class="task-del-hover">×</view>
+    </view>
+  </view>
+</view>

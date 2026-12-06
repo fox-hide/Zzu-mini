@@ -1,0 +1,39 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/login/login",
+    "pages/schedule/schedule",
+    "pages/services/services",
+    "pages/services/energy/energy",
+    "pages/services/card/card",
+    "pages/services/grades/grades",
+    "pages/services/exams/exams",
+    "pages/services/classroom/classroom",
+    "pages/settings/settings"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTitleText": "郑大轻量",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f5f6f8",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#8a8a8e",
+    "selectedColor": "#1a73e8",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "首页" },
+      { "pagePath": "pages/schedule/schedule", "text": "课表" },
+      { "pagePath": "pages/services/services", "text": "服务" },
+      { "pagePath": "pages/settings/settings", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents",
+  "usingComponents": {
+    "demo-banner": "/components/demo-banner/demo-banner"
+  }
+}

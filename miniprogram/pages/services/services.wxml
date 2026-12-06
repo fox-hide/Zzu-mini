@@ -1,0 +1,9 @@
+<demo-banner />
+
+<view wx:for="{{services}}" wx:key="key" class="card row" data-path="{{item.path}}" bindtap="onTap">
+  <view class="flex1">
+    <view class="title">{{item.name}}</view>
+    <view class="muted svc-desc">{{item.desc}}</view>
+  </view>
+  <view class="muted svc-arrow">›</view>
+</view>

@@ -1,0 +1,100 @@
+<view class="page classroom-page">
+  <demo-banner />
+
+  <!-- 今日概览 -->
+  <view class="hero">
+    <view class="hero-top">
+      <view class="hero-main">
+        <view class="hero-title">今日空教室</view>
+        <view class="hero-date">{{todayLabel}}</view>
+      </view>
+      <view class="hero-badge">{{buildingName || '未选楼栋'}}</view>
+    </view>
+    <view class="hero-sub">{{focusLabel}}{{queried ? ' · 共 ' + total + ' 间教室' : ' · 选择楼栋后查询'}}</view>
+  </view>
+
+  <!-- 筛选 -->
+  <view class="card filter-card">
+    <view class="picker-row">
+      <picker class="picker" range="{{campuses}}" range-key="name" value="{{campusIndex}}" bindchange="onCampusChange">
+        <view class="picker-pill {{campusIndex >= 0 ? 'active' : ''}}">
+          <text class="picker-text">{{campuses[campusIndex] ? campuses[campusIndex].name : '选择校区'}}</text>
+          <text class="picker-caret">▾</text>
+        </view>
+      </picker>
+      <picker class="picker" range="{{buildings}}" range-key="name" value="{{buildingIndex}}" bindchange="onBuildingChange" disabled="{{buildings.length === 0}}">
+        <view class="picker-pill {{buildingIndex >= 0 ? 'active' : ''}} {{buildings.length === 0 ? 'disabled' : ''}}">
+          <text class="picker-text">{{buildings[buildingIndex] ? buildings[buildingIndex].name : '选择楼栋'}}</text>
+          <text class="picker-caret">▾</text>
+        </view>
+      </picker>
+      <view class="query-btn {{loading ? 'disabled' : ''}}" bindtap="onQuery">{{loading ? '查询中' : '查询'}}</view>
+    </view>
+
+    <view class="filter-row" wx:if="{{queried}}">
+      <view class="chip {{filter === 'all' ? 'on' : ''}}" data-key="all" bindtap="onFilterTap">全部 {{countAll}}</view>
+      <view class="chip {{filter === 'now' ? 'on' : ''}}" wx:if="{{hasFocus}}" data-key="now" bindtap="onFilterTap">{{nowChipText}} {{countNow}}</view>
+      <view class="chip {{filter === 'free' ? 'on' : ''}}" data-key="free" bindtap="onFilterTap">全天空闲 {{countFree}}</view>
+      <text class="refresh-link" bindtap="onRefresh">刷新</text>
+    </view>
+
+    <view class="legend" wx:if="{{queried}}">
+      <view class="legend-item">
+        <view class="legend-box free"></view>
+        <text>空闲</text>
+      </view>
+      <view class="legend-item">
+        <view class="legend-box busy">占</view>
+        <text>有课</text>
+      </view>
+      <view class="legend-item">
+        <view class="legend-box current"></view>
+        <text>当前节次</text>
+      </view>
+      <text class="legend-time">{{updatedText ? '更新于 ' + updatedText : ''}}</text>
+    </view>
+
+    <view wx:if="{{error}}" class="error-tip">{{error}}</view>
+  </view>
+
+  <!-- 首次进入引导 -->
+  <view class="card guide-card" wx:if="{{!queried && !loading}}">
+    <view class="guide-icon">室</view>
+    <view class="guide-title">按楼栋查看今日教室占用</view>
+    <view class="guide-desc">选择校区和楼栋后点「查询」，即可看到每间教室今天 1-12 节是否有课：灰色「占」为有课，白色为空闲。</view>
+  </view>
+
+  <!-- 教室 × 节次网格 -->
+  <view class="card room-card" wx:if="{{queried}}">
+    <view class="room-caption">
+      <text class="room-caption-title">节次</text>
+      <text class="room-caption-sub">当前空闲优先</text>
+    </view>
+    <view class="unit-head">
+      <view wx:for="{{unitHeaders}}" wx:key="unit" class="unit-head-cell {{item.now ? 'now' : ''}}">{{item.unit}}</view>
+    </view>
+
+    <view wx:if="{{rooms.length === 0 && !error}}" class="empty-tip">
+      {{countAll > 0 ? '当前筛选下没有教室，试试「全部」' : '该楼栋今天没有可查询的教室'}}
+    </view>
+
+    <view wx:for="{{rooms}}" wx:key="id" class="room-block">
+      <view class="room-top">
+        <text class="room-name">{{item.name}}</text>
+        <view class="room-tag {{item.statusClass}}">{{item.statusText}}</view>
+      </view>
+      <view class="room-meta">{{item.seatText}} · {{item.freeText}}</view>
+      <view class="slot-row">
+        <view
+          wx:for="{{item.slots}}"
+          wx:for-item="slot"
+          wx:key="unit"
+          class="slot {{slot.occupied ? 'busy' : 'free'}} {{slot.now ? 'is-now' : ''}}"
+        >{{slot.occupied ? '占' : ''}}</view>
+      </view>
+    </view>
+
+    <view class="load-more" wx:if="{{canLoadMore}}" bindtap="loadMore">{{loadingMore ? '加载中…' : '加载更多（还有 ' + remaining + ' 间）'}}</view>
+    <view class="grid-foot">共 {{total}} 间教室 · 数据来自教务空教室接口</view>
+  </view>
+</view>

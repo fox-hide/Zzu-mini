@@ -1,0 +1,9 @@
+.svc-desc {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+}
+
+.svc-arrow {
+  font-size: 40rpx;
+  color: #c4c7cc;
+}
