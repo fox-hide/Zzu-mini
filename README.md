@@ -1,149 +1,347 @@
-# 郑州大学轻量校园小程序（非官方）— Phase 0 工程骨架
+# ZZU-mini · 郑大校园轻量助手（非官方）
 
-> 架构关键词：**小程序直连为主、云函数补位、离线快照、零密码上云**。
-> 本工程为可运行骨架：登录（CAS + RSA + MFA + 可信设备）、首页、课表、服务入口（电费/校园卡/成绩/考试/空教室）、我的/设置。
-> 真实学号、密码、房间号、Token 均**不**写入源码或配置文件，运行时获取；本地 storage 只保存学号（用于预填）和 token（用于 120 小时免登录），密码不落盘。禁止硬编码测试设备 ID、真实学号、密码或 Token。
+> 给郑大学生自用的微信小程序：课表、空教室、成绩绩点、考试、宿舍电费/空调、校园卡余额，打开就能看。
+>
+> **非官方、只读、零密码上云**。代码完全公开，欢迎审计。
 
----
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-WeChat%20Mini%20Program-07C160)
+![Status](https://img.shields.io/badge/status-personal%20project-blue)
 
-## 1. 目录结构
+仓库：<https://github.com/fox-hide/Zzu-mini>
 
-```text
-zzu-mini/
-├── project.config.json            # miniprogramRoot / cloudfunctionRoot
-├── README.md
-├── .gitignore
-├── cloudfunctions/
-│   └── zzuEnergy/                 # ecard 302 补位 + 照明/空调双表计 + 卡余额
-│       ├── package.json
-│       └── index.js
-└── miniprogram/
-    ├── app.js / app.json / app.wxss
-    ├── sitemap.json
-    ├── utils/                     # auth / request / cache / date / errors / mock
-    ├── store/snapshot.js          # 统一快照管理
-    └── pages/
-        ├── login/  home/  schedule/  settings/
-        └── services/ (energy/ card/ grades/ exams/ classroom/)
-```
+> 个人学习项目，未获得郑州大学官方授权，与学校官方无关。学校接口可能随时调整，项目不承诺长期可用。
 
----
+## 这个项目是什么
 
-## 2. 导入微信开发者工具
+ZZU-mini 是一个原生微信小程序，面向郑州大学学生，把平时分散在教务、门户、一卡通里的信息收拢到一个小程序里：
 
-1. 打开微信开发者工具，选择「导入项目」。
-2. 目录选择本项目根目录（内含 `project.config.json`）。
-3. AppID：预览布局可用「测试号 / touristappid」；**要使用云函数 `zzuEnergy` 必须填自己的 AppID 并开通云开发**。
-4. 编译类型保持「小程序」。
+- 今天/本周课表、下一节课、课程详情；
+- 今天各楼栋教室的占用情况，方便找空教室自习；
+- 成绩、绩点、排名、待考安排；
+- 宿舍照明电费、空调电费、校园卡余额；
+- 登录状态保留 120 小时，不用每次打开都输账号密码。
 
-> 项目默认开启域名校验（`urlCheck: true`）；开发期如需临时跳过，可在开发者工具「详情 → 本地设置」中取消勾选「不校验合法域名」，但正式发布前必须在小程序后台配置合法域名（见第 4 节）。
+它只做**只读查询**：不选课、不评教、不充值、不缴费、不转账，也不保存你的密码。
 
----
+项目使用原生 WXML / WXSS / JavaScript，没有引入前端框架；电费部分用一个微信云函数做 302/Cookie 中转，其余请求由小程序直接发往学校系统。
 
-## 3. 快速预览（Mock 兜底开关）
+## 为什么它不会泄露你的个人隐私（重点）
 
-未连接校园网、未配置云环境时，把开关打开即可预览全部页面布局：
+先说结论：
 
-```js
-// miniprogram/utils/mock.js
-const USE_MOCK_FALLBACK = false;  // 改为 true 可强制走示例数据
-// 也可以在登录页点「演示模式（审核 / 预览）」，运行时使用示例数据
-```
+> **从当前开源代码看，开发者没有自建服务器、没有用户数据库、没有后台接口；你的密码不会被存储，也不会经过开发者服务器。课表、成绩、电费这些数据只在你手机和学校系统之间流转。**
 
-开启后：
-- 直连接口（课表/成绩/考试/空教室）返回**脱敏示例数据**（字段结构与真实接口一致）；
-- 电费/卡余额返回模拟云函数结果（照明 47.97 度、空调 13.98 度、电价 0.57、卡余额 0.00）；
-- 无需登录即可浏览首页/课表/服务页布局。
+下面是具体机制，不是一句口号。
 
-Mock 数据均为虚构，不含任何真实账号信息。
+### 1. 密码：只在内存里，RSA 加密后直连学校 CAS
 
----
+登录流程在小程序本地完成：
 
-## 4. 服务器域名白名单（正式版）
+1. 你输入学号和密码；
+2. 小程序向学校 CAS 拉取 RSA 公钥；
+3. 密码在**手机内存**里用 RSA（PKCS#1 v1.5）加密；
+4. 加密后的密码通过 HTTPS 直连 <code>cas.s.zzu.edu.cn</code>；
+5. 登录结束，密码不会写入 Storage、不会上传云函数、不会写日志。
 
-在小程序后台「开发管理 → 开发设置 → 服务器域名」配置以下 **request 合法域名**（均 HTTPS）：
+关键代码在 <code>miniprogram/utils/auth.js</code>，可以搜索 <code>encryptCredential</code>、<code>passwordLogin</code> 检查。
 
-| 域名 | 用途 |
+**云函数 <code>zzuEnergy</code> 完全收不到密码**，它只接收登录后的 token 和房间号。
+
+### 2. 没有用户数据库，也没有开发者后端
+
+- 没有注册/登录服务器；
+- 没有云数据库、没有 MySQL、没有 Redis；
+- 没有收集用户信息的后台接口；
+- 没有把成绩、课表、电费写进任何数据库。
+
+微信云开发里只部署了一个无状态云函数 <code>zzuEnergy</code>，它只做电费接口的 302/Cookie 中转：收到 token 和房间号 → 请求一卡通 → 返回结果，**不落库、不写文件、不打印敏感字段**。
+
+云函数代码完全公开：<code>cloudfunctions/zzuEnergy/index.js</code>。
+
+### 3. 课表、成绩、考试、空教室：手机直连学校
+
+这些查询由小程序直接请求学校接口：
+
+- <code>jwxt.zzu.edu.cn</code>：课表、成绩、绩点、考试、空教室；
+- <code>info.s.zzu.edu.cn</code>：教学周；
+- <code>authx-service.s.zzu.edu.cn</code>：可信设备。
+
+请求只带登录 token，不经过开发者的服务器。查询结果只缓存在**你手机本地**，用于下次秒开；缓存有过期时间，退出登录/清除数据缓存会清掉。
+
+### 4. 电费：云函数只做中转，不保存
+
+电费接口需要处理 302 跳转和 Cookie，小程序端拿不到中间的 <code>Location</code>，所以用云函数补位：
+
+- 云函数收到 <code>token + lightRoom + acRoom</code>；
+- 在内存里完成 <code>host/open → getToken → utilities/account</code>；
+- 只返回电量、电价、状态、余额；
+- **不接收密码、不落库、不写文件、不打印 token/房间号/tid/accessToken**。
+
+云函数运行在微信云开发（腾讯云）上，平台本身会有基础的函数调用日志（函数名、时间、状态等）；但当前代码没有输出任何敏感业务字段，且代码公开可审计。
+
+### 5. 没有申请微信的敏感权限
+
+本项目**没有**调用：
+
+- <code>wx.getUserProfile</code> / 微信昵称头像；
+- <code>wx.getPhoneNumber</code> / 手机号；
+- <code>wx.getLocation</code> / 位置；
+- 相册、摄像头、麦克风；
+- 通讯录、日历、蓝牙、剪贴板；
+- 微信运动、发票、订单等。
+
+它只做三件事：手动输入学号密码、HTTPS 请求学校接口、本地 Storage 缓存。
+
+### 6. 没有第三方统计、广告、推送 SDK
+
+- 不接友盟、百度统计、Google Analytics 等统计；
+- 不接广告 SDK；
+- 不接推送/短信 SDK；
+- 不把你的数据卖给或共享给任何第三方。
+
+### 7. 源代码公开，可自行审计
+
+仓库里没有任何测试账号、密码、Token 字面量；<code>.env</code>、<code>project.private.config.json</code>、私钥/证书都在 <code>.gitignore</code> 里。
+
+可以重点检查：
+
+- <code>miniprogram/utils/auth.js</code>：CAS 登录、RSA、MFA；
+- <code>miniprogram/utils/request.js</code>：请求封装、401 处理；
+- <code>miniprogram/store/snapshot.js</code>：本地缓存；
+- <code>cloudfunctions/zzuEnergy/index.js</code>：电费中转；
+- <code>.gitignore</code>：哪些文件不会入库。
+
+### 8. 数据到底存在哪里
+
+| 数据 | 存在哪里 | 保留多久 | 怎么删除 |
+|---|---|---|---|
+| 密码 | 只在内存 | 登录过程结束即释放 | 无需删除 |
+| 学号 | 手机本地 Storage | 用于下次预填；退出登录仍保留 | 微信中删除小程序 / 清除小程序缓存 |
+| 登录 token / refreshToken | 手机本地 Storage | 120 小时 | 退出登录立即删除 |
+| 设备标识 deviceId | 手机本地 Storage | 直到重置设备标识 | 我的 → 重置设备标识 |
+| 课表/成绩/考试/空教室缓存 | 手机本地 Storage | 按 TTL 过期 | 退出登录 / 清除数据缓存 |
+| 电费/空调/卡余额缓存 | 手机本地 Storage | 15 分钟 | 退出登录 / 清除数据缓存 |
+| 本地任务 | 手机本地 Storage | 直到你删除 | 任务右侧 × |
+| 云函数里的 token | 云函数内存 | 单次请求期间 | 请求结束即释放 |
+| 学校系统里的数据 | 学校服务器 | 按学校规定 | 联系学校 |
+
+> 说明：本项目没有“注销账号”接口，因为不存在开发者账号体系。要彻底清除本地数据，在微信里删除这个小程序即可（会清空它的本地 Storage）。
+
+### 9. 需要说清楚的边界
+
+任何联网服务都无法承诺绝对安全，下面是客观边界：
+
+- 登录请求会到学校 CAS，查询请求会到学校教务/一卡通；这些数据受学校系统隐私政策约束；
+- 小程序运行在微信里，微信/腾讯云会按平台规则处理基础运行数据；
+- token 保存在你手机本地，如果手机被他人解锁、或你把手机借给别人，理论上可能被读取；共用设备请退出登录；
+- 本项目非官方，学校接口调整、风控策略变化都可能导致不可用；
+- 如果你自行部署，请自己审计你部署的版本；当前仓库代码是公开的。
+
+**开发者能拿到什么？** 当前代码下：拿不到你的密码；拿不到你的成绩/课表/电费明细；云函数只在你主动查电费时临时接触 token 和房间号，且不存储。开发者能看到的是微信云开发平台的基础调用统计，不包含业务数据。
+
+## 功能一览
+
+| 模块 | 能做什么 |
 |---|---|
-| `https://cas.s.zzu.edu.cn` | 统一认证（公钥 / 登录 / MFA） |
-| `https://jwxt.zzu.edu.cn` | 教务（课表/成绩/绩点/考试/空教室） |
-| `https://info.s.zzu.edu.cn` | 综合门户（教学周 / 卡列表兜底） |
-| `https://authx-service.s.zzu.edu.cn` | 可信设备管理 |
+| 首页 | 问候卡、下一节课、电费/校园卡/考试快捷卡、今日时间轴、今日任务 |
+| 课表 | 周切换、7 天时间轴网格、课程详情、添加今日任务 |
+| 空教室 | 选校区/楼栋，查看今天 1-12 节每间教室占用；全部/现在空闲/全天空闲筛选；分页 |
+| 成绩 | 成绩列表、绩点、排名 |
+| 考试 | 待考安排、时间、地点、座位 |
+| 电费 | 照明电量、空调电量、电价、状态；留空自动取房间、空调 +4000 推导 |
+| 校园卡 | 余额查询、刷新 |
+| 登录 | CAS + RSA + MFA、可信设备、登录态 120 小时、学号预填、隐私同意 |
+| 演示模式 | 审核/预览用，全站示例数据，不需要真实账号 |
 
-> 开发期如需临时跳过白名单校验，可在开发者工具本地设置中关闭「校验合法域名」；真机/正式版必须配置。一卡通域名 `ecard.v.zzu.edu.cn` 由云函数访问，小程序端无需配置。
+## 界面预览
 
----
+<p align="center">
+  <img src="docs/home-preview.png" width="250" alt="首页" />
+  <img src="docs/timetable-preview.png" width="250" alt="课表" />
+  <img src="docs/classroom-preview.png" width="250" alt="空教室" />
+</p>
 
-## 5. 部署 zzuEnergy 云函数
+<p align="center"><sub>浏览器近似渲染，非真机截图；真实效果以微信开发者工具/真机为准。</sub></p>
 
-1. 用**自己的 AppID** 创建项目并开通「云开发」。
-2. 在开发者工具中，右键 `cloudfunctions/zzuEnergy` → 「上传并部署：云端安装依赖」。
-3. 确认云函数环境已初始化（`app.js` 的 `wx.cloud.init()`；如有多环境，指定 `env`）。
-4. 云函数配置建议：**超时 20 秒、内存 256MB**。函数内单次上游请求超时 8 秒，默认 3 秒容易在中转 302/换 token 时被掐断。
-5. 照明房间号可以留空：云函数会先调用 `/server/utilities/config` 取账号默认**照明**房间，成功后前端自动回填并保存；空调默认按照明房号 **+4000、表位 +1** 自动推导（如 `101-42--83-425` → `101-42--84-4425`），也可手动填 `acRoom` 覆盖。取不到照明房间时再手动填写 `area-building--unit-room`。
+## 技术架构
 
-**云函数安全约束（已实现）**：
-- 只接收 `{ userToken, lightRoom, acRoom }`，token 为空 / 超长直接拒绝；lightRoom 可留空走默认房间；
-- `host/open` 禁止跟随 302（Node 原生 `https`），只解析 `Location` 中的 `tid`；
-- `getToken` 只做一次，复用同一 `accessToken` 连续查照明与空调两套表计；
-- 不接收密码、不落库、不写文件、日志不打印 `location`/`tid`/`accessToken`；
-- `acRoom` 为空时按照明房号 **+4000 / 表位 +1** 自动推导；推导失败或该楼无空调 → 返回 `ac:null`，前端显示「该楼暂无空调表计」，不显示 0 度。
+    你的手机（微信小程序）
+     ├─ 学号 + 密码 ──本地 RSA──> 学校 CAS（HTTPS 直连，密码不离开手机内存）
+     ├─ 登录 token ──> 教务 / 门户 / 一卡通（HTTPS 直连，仅用于你发起的查询）
+     ├─ token + 房间号 ──> 微信云函数 zzuEnergy ──> 一卡通（302/Cookie 中转）
+     └─ 查询结果 ──> 手机本地 Storage 缓存（TTL，可清理）
 
-> 若「宿舍电费」提示云函数调用失败：先确认云开发环境、`zzuEnergy` 已上传部署、超时已设为 20 秒。若提示「未获取到宿舍房间号」：手动填写 `area-building--unit-room` 后再刷新。
+### 小程序端
 
----
+- 原生 WXML / WXSS / JavaScript，无前端框架；
+- <code>utils/auth.js</code>：CAS 公钥、RSA PKCS#1 v1.5、MFA、可信设备；
+- <code>utils/request.js</code>：统一请求、401/403 清理登录态、域名配置；
+- <code>store/snapshot.js</code>：学期/课表/成绩/考试/电费快照，先缓存后刷新；
+- <code>utils/demo.js</code>：运行时演示模式，mock 数据不接触真实账号；
+- 页面：首页、课表、服务、空教室、成绩、考试、电费、校园卡、登录、设置。
 
-## 6. 登录与可信设备
+### 云函数 zzuEnergy
 
-- 首次启动本地生成唯一 `deviceId`：`zzu-mini-<12位十六进制>`（`app.js`），**禁止使用 `ZZU.Py`**。
-- 登录流程：`GET /token/jwt/publicKey` → PKCS#1 v1.5 加密（`__RSA__` 前缀）→ query 参数 `POST passwordLogin` → 如需 MFA：`mfa/detect` 拿 `state` → `initByType/securephone` + `send` + `valid` → **用同一个 `state` 登录**。
-- 关键防坑：`valid` 与 `login` 之间**不要**再次 `detect`，否则触发 `exception.mfa.verify.error`。
-- 登录页「信任此设备」会调用 `trustUsedAgent`（注意上游字段拼写为 `acknowleged`）；它只用于**免短信验证**，不等于免登录。
-- 登录成功后 token 写入本地 `zzu:v1:auth:session`，有效期 **120 小时**；`app.onLaunch` 冷启动自动恢复，期间打开小程序不用重新登录。
-- 学号写入 `zzu:v1:auth:account`，登录页只预填学号，密码每次手输、不落盘。
-- 接口返回 401/403 时自动清除本地 token 并跳回登录页（学号仍预填）。
+- 原生 <code>https</code>，不跟随 302，手动读取 <code>Location</code> 中的 <code>tid</code>；
+- 合并 <code>Set-Cookie</code>，带到 <code>getToken</code> 和两次 <code>account</code> 请求；
+- 校验上游业务 <code>code</code>，清洗「47.97 度」「¥0.57」这类数字；
+- 余额兼容 <code>ykt_balance</code> / <code>balance</code>；
+- 空调默认按 **照明房号 +4000、表位 +1** 推导，也可手动填 <code>acRoom</code> 覆盖；
+- 不落库、不写文件、不打印敏感字段。
 
-**待接入确认**（对照 `ZZU.Py`）：`appId` / `osType` 常量、MFA 中间接口（`initByType/securephone`、`send`、`valid`）的精确路径与参数名、`passwordLogin`/`mfa/detect` 响应字段名。这些在当前骨架中已用占位符与最佳猜测实现，联调时以实测为准。
+### 缓存与登录态
 
-> RSA 加解密在 `utils/auth.js` 用 `BigInt`（ES2020）实现，需较新的基础库（微信开发者工具及现代 iOS/Android 微信均支持）；如遇旧环境兼容问题，可替换为 `jsencrypt` 等成熟库。
+- 统一前缀 <code>zzu:v1:</code>，带 TTL；
+- 登录 token 本地 120 小时，<code>app.onLaunch</code> 冷启动恢复；
+- 退出登录只删 token，保留学号用于预填；
+- 「清除数据缓存」只清业务快照，保留登录态和 deviceId。
 
----
+## 快速开始
 
-## 7. 缓存与离线快照
+### 1. 前置条件
 
-- 统一前缀 `zzu:v1:`，带 TTL 与版本号（`utils/cache.js`）。
-- 页面 `onShow` 先读本地缓存秒开渲染，再后台静默刷新；请求失败保留旧快照，顶部提示「更新于 X 分钟前 / 离线快照」。
-- 考试接口 `result=0 && data=[]` 渲染为「暂无待考安排」，不是错误。
-- 「退出登录」清空业务缓存并删除登录 token，但**保留学号与 deviceId**；「清除数据缓存」只清业务数据，**保留登录态和 deviceId**。如需重置设备标识，见「我的 → 重置设备标识」。
-- 登录态键：`zzu:v1:auth:session`（120h）、`zzu:v1:auth:account`（学号，仅预填）。
+- 微信开发者工具；
+- 一个正式的微信小程序 AppID（测试号不能开云开发）；
+- 如果要查电费：开通微信云开发，并部署 <code>zzuEnergy</code>；
+- 4 个学校域名加入 request 合法域名。
 
----
+### 2. 克隆/导入
 
-## 8. 安全红线
+    git clone https://github.com/fox-hide/Zzu-mini.git
 
-- 不读取 / 不输出 `.env.local` 中的真实账号、密码、房间号。
-- 代码中不硬编码测试设备 ID、真实学号、密码、Token。
-- 密码只在小程序内存中，RSA 加密后直连 CAS，不落盘、不上云、不写日志。
-- 免登录依赖本地 token（`zzu:v1:auth:session`，120 小时），不保存密码；退出登录会立即删除 token。
+微信开发者工具 → 导入项目 → 选择仓库根目录（内含 <code>project.config.json</code>）。
 
----
+### 3. 换成你自己的配置
 
-## 9. 首页 / 课表 / 空教室（2026-12 改版）
+- <code>project.config.json</code>：把 <code>appid</code> 换成你的小程序 AppID；
+- <code>miniprogram/app.js</code>：把 <code>CLOUD_ENV_ID</code> 换成你的云开发环境 ID；
+- <code>project.private.config.json</code> 不会入库，开发者工具会自动生成本地配置。
 
-- 首页顶部欢迎条改为浅色问候卡（问候语 + 姓名首字头像 + 周次日期 + 同步状态），下一节课、快捷卡、时间轴一并卡片化；
-- 今日任务支持点每条末尾的「×」删除，增删改会同步「今日时间轴」；
-- 登录页提供「演示模式（审核 / 预览）」，全站示例数据、页面顶部有演示提示，审核无需登录；
-- 课表页改为「浅色周卡 + 7 天时间轴网格」，课程块按节次绝对定位，点块可看详情 / 添加今日任务；
-- 空教室页改为「今日教室 × 1-12 节」占用网格，灰色「占」为有课、白色为空闲，支持「现在空闲 / 全天空闲」筛选与分页加载；
-- 宿舍电费 / 校园卡：`zzuEnergy` 补齐 Cookie、相对 302、业务 code 与数字解析，支持留空自动取照明房间、按照明房号 +4000 推导空调房号；校园卡页可直接「刷新余额」；
-- 节次时间表在 `miniprogram/utils/date.js` 的 `UNIT_TIMES` 中统一维护。
+> 仓库里的 AppID / 云环境 ID 是作者开发时用的，不是密码，但你直接导入可能没有权限；换成自己的即可。
 
-详细改动、可调参数与验证步骤见 [`修改说明.md`](修改说明.md)。
+### 4. 配置服务器域名
 
-> 正式发布（服务器域名、云开发部署、隐私指引、审核、备案）的完整步骤见 [`发布指南.md`](发布指南.md)。
+小程序后台 → 开发管理 → 开发设置 → 服务器域名 → request 合法域名：
 
----
+    https://cas.s.zzu.edu.cn
+    https://jwxt.zzu.edu.cn
+    https://info.s.zzu.edu.cn
+    https://authx-service.s.zzu.edu.cn
+
+<code>ecard.v.zzu.edu.cn</code> 不用加，它由云函数访问。
+
+### 5. 部署云函数
+
+1. 开发者工具「云开发」→ 开通/选择环境；
+2. 右键 <code>cloudfunctions/zzuEnergy</code> → 上传并部署：云端安装依赖；
+3. 云开发控制台 → <code>zzuEnergy</code> → 配置：超时 20 秒、内存 256MB。
+
+### 6. 运行
+
+- 直接编译，登录页点「演示模式（审核 / 预览）」可以先看全部页面；
+- 真实数据需要郑大账号登录；
+- 电费页照明房号可留空，会自动取默认房间；空调默认 +4000 推导，也可手动填。
+
+## 配置项
+
+| 配置 | 位置 | 说明 |
+|---|---|---|
+| 小程序 AppID | <code>project.config.json</code> | 换成自己的 |
+| 云开发环境 ID | <code>miniprogram/app.js</code> → <code>CLOUD_ENV_ID</code> | 电费云函数所在环境 |
+| 服务器域名 | 小程序后台 | 4 个学校域名 |
+| 云函数超时/内存 | 云开发控制台 | 20 秒 / 256MB |
+| Mock 强制开关 | <code>miniprogram/utils/mock.js</code> | 开发时可改为 true |
+| 演示模式 | 登录页入口 | 运行时 mock，不影响真实数据 |
+| 登录态时长 | <code>miniprogram/app.js</code> → <code>SESSION_TTL</code> | 默认 120 小时 |
+| 空调推导偏移 | <code>cloudfunctions/zzuEnergy/index.js</code> | AC_ROOM_OFFSET=4000、AC_LEVEL_OFFSET=1 |
+
+## 目录结构
+
+    zzu-mini/
+    ├── project.config.json            # 小程序 AppID / 云函数根目录
+    ├── .gitignore                     # 排除私有配置、依赖、私钥、日志
+    ├── README.md
+    ├── LICENSE
+    ├── docs/                          # 预览图
+    ├── cloudfunctions/
+    │   └── zzuEnergy/                 # 电费 302/Cookie 中转 + 照明/空调/余额
+    │       ├── index.js
+    │       └── package.json
+    └── miniprogram/
+        ├── app.js / app.json / app.wxss
+        ├── sitemap.json
+        ├── components/demo-banner/    # 演示模式顶部提示
+        ├── utils/                     # auth / request / cache / date / errors / mock / demo / privacy
+        ├── store/snapshot.js          # 快照与缓存
+        └── pages/
+            ├── login/  home/  schedule/  settings/
+            └── services/
+                ├── energy/  card/  grades/  exams/  classroom/
+                └── services.js
+
+## 演示模式
+
+登录页底部有「演示模式（审核 / 预览）」：
+
+- 不登录直接进首页；
+- 所有数据来自 <code>utils/mock.js</code>，不读取真实账号；
+- 各页面顶部显示「演示数据 · 仅供审核 / 预览」；
+- 「我的」页可退出演示，回到登录页；
+- 演示模式不会覆盖真实房间号、任务和登录态。
+
+## 安全边界与已知限制
+
+- 本项目**非官方**，未获得郑州大学授权，与学校官方无关；
+- 只做只读查询，不提供选课、评教、充值、缴费、转账；
+- 学校接口可能变更、限流或风控，项目不承诺可用性；
+- 电费依赖微信云开发；校园卡余额依赖一卡通返回 <code>ykt_balance</code>/<code>balance</code>；
+- 空调 +4000 是学校当前规则，个别楼栋可能不同，可手动覆盖；
+- token 存在手机本地，共用设备请退出登录；
+- 本项目没有账号注销接口，彻底删除本地数据请在微信里删除小程序；
+- 请遵守学校系统与微信小程序平台的规定，不要高频请求或用于商业用途。
+
+## 常见问题
+
+**Q：为什么每次都要登录？**
+A：登录 token 会在本地保留 120 小时；如果过期或你退出登录，需要重新输入密码。信任设备只免短信，不等于免登录。
+
+**Q：为什么电费需要云函数？**
+A：一卡通电费接口需要读取 302 响应里的 <code>tid</code> 和 <code>Set-Cookie</code>，小程序端拿不到中间响应，所以用一个无状态云函数中转。
+
+**Q：为什么成绩/课表不需要云函数？**
+A：教务接口支持直接带 <code>Authorization</code> + <code>X-Id-Token</code> 请求，不需要 302 中转。
+
+**Q：为什么空调房号是照明 +4000？**
+A：学校一卡通当前规则：空调用电是照明用电的下一级表位，房间号 +4000。可在电费页手动填 <code>acRoom</code> 覆盖。
+
+**Q：为什么电费显示「暂无空调表计」？**
+A：该楼没有空调表位，或 +4000 推导不适用；手动填正确的空调房号再刷新。
+
+**Q：提示域名不合法？**
+A：把 4 个学校域名加入小程序后台 request 合法域名；开发者工具的「不校验合法域名」只对模拟器有效。
+
+**Q：怎么彻底删除我的数据？**
+A：退出登录删除 token；在微信里删除小程序（或清除小程序缓存）会清空本地 Storage；学校系统里的数据需联系学校。
+
+## 参与贡献
+
+欢迎提 Issue / PR，但请注意：
+
+- 不要提交任何真实学号、密码、Token、房间号、Cookie；
+- 不要提交 <code>.env</code>、<code>project.private.config.json</code>、私钥/证书；
+- 涉及接口的改动请在 PR 里说明测试方式；
+- 新增功能请优先复用 <code>utils/</code> 和 <code>store/snapshot.js</code> 的现有封装；
+- 提交前请确认 <code>project.private.config.json</code> 没有被 <code>git add</code>。
+
+## License
+
+本项目使用 [MIT License](LICENSE)。
+
+你可以自由使用、修改、分发，但请保留版权声明；因使用本项目产生的风险由使用者自行承担。
 
 ## 免责声明
 
 本项目为非官方、非商业的学生个人项目，与郑州大学官方无关；仅用于个人学习和校园信息查询，不提供选课、评教、充值、缴费等服务。使用者应遵守学校相关系统与微信小程序平台的规定，因使用本项目产生的风险由使用者自行承担。
+
+如果这个项目对你有帮助，欢迎 Star ⭐
