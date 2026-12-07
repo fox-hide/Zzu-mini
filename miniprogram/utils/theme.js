@@ -19,15 +19,16 @@ const THEMES = [
   {
     key: 'research',
     name: '科研配色',
-    colors: ['#8fb3d2', '#9cc0a2', '#d9b982', '#b9a0ce', '#d29b9b'],
+    // 参考「海洋清风」：青、浅青、鼠尾草、蜜桃、雾蓝；浅色底配深色字
+    colors: ['#7ed3dc', '#8fd6e8', '#a6c9c3', '#f7b6a5', '#bbc7d6'],
     textColor: '#2f3e50',
-    subTextColor: 'rgba(47, 62, 80, 0.7)',
+    subTextColor: 'rgba(47, 62, 80, 0.68)',
     gradients: [
-      'linear-gradient(160deg, #c4dcec, #a9c6e0)',
-      'linear-gradient(160deg, #d1e3d3, #b4d0b8)',
-      'linear-gradient(160deg, #f3e3ca, #e6c99e)',
-      'linear-gradient(160deg, #e2d5ec, #cbb6dd)',
-      'linear-gradient(160deg, #f2d8d8, #e0b3b3)',
+      'linear-gradient(160deg, #a5e4e9, #7ed3dc)',
+      'linear-gradient(160deg, #b5e8f1, #8fd6e8)',
+      'linear-gradient(160deg, #c3ded9, #a6c9c3)',
+      'linear-gradient(160deg, #fbd1c6, #f7b6a5)',
+      'linear-gradient(160deg, #d2dbe7, #bbc7d6)',
     ],
   },
 ];
