@@ -101,7 +101,7 @@
       <input class="picker-search-input" placeholder="请输入房间" value="{{picker.keyword}}" bindinput="onPickerSearch" />
     </view>
 
-    <scroll-view scroll-y class="picker-list">
+    <scroll-view scroll-y enhanced show-scrollbar class="picker-list" style="height: 44vh;">
       <view wx:if="{{picker.loading}}" class="picker-empty">加载中…</view>
       <view wx:elif="{{picker.error}}" class="picker-empty error">{{picker.error}}</view>
       <view wx:elif="{{picker.filtered.length === 0}}" class="picker-empty">暂无可选</view>
@@ -115,7 +115,8 @@
           bindtap="onPickerSelect"
         >
           <text class="picker-item-name">{{item.name}}</text>
-          <text class="picker-check" wx:if="{{picker.selected && picker.selected.id === item.id}}">✓</text>
+          <text class="picker-item-arrow" wx:if="{{picker.step !== 'room'}}">›</text>
+          <text class="picker-check" wx:if="{{picker.step === 'room' && picker.selected && picker.selected.id === item.id}}">✓</text>
         </view>
       </view>
     </scroll-view>

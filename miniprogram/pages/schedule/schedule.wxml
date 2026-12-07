@@ -1,4 +1,4 @@
-<view class="page schedule-page">
+<view class="page schedule-page theme-{{theme}}">
   <demo-banner />
 
   <!-- 周切换卡（浅色卡片 + 蓝色点缀） -->

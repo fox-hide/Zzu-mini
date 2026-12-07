@@ -33,7 +33,7 @@ Page({
     errorText: '',
     showDetail: false,
     detail: null,
-    theme: 'default',
+    theme: theme.getTheme(),
   },
 
   onLoad() {

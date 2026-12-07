@@ -234,6 +234,15 @@
   word-break: break-all;
 }
 
+/* 科研配色是浅色底，文字改深色，避免白字发灰 */
+.theme-research .course-name {
+  color: #2f3e50;
+}
+
+.theme-research .course-room {
+  color: rgba(47, 62, 80, 0.7);
+}
+
 .tone-0 {
   background: linear-gradient(160deg, #4f8cff, #2f6bea);
 }

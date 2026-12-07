@@ -264,8 +264,8 @@ Page({
     });
     picker.crumbs = crumbsFor(picker, step);
     picker.tip = step === 'area' ? '先选择校区'
-      : step === 'building' ? '选择楼栋'
-        : step === 'level' ? '选择照明或空调用电'
+      : step === 'building' ? '选择楼栋，再选表类型'
+        : step === 'level' ? '选择照明或空调用电，再选房间'
           : '选择房间后点确定';
     this.setData({ picker });
 
@@ -286,7 +286,7 @@ Page({
           loading: false,
           list,
           filtered: list,
-          tip: step === 'room' ? '选择房间后点确定' : picker.tip,
+          tip: step === 'room' ? (list.length + ' 间房间，上下滑动查找') : picker.tip,
         }),
       });
     } catch (e) {
@@ -333,7 +333,15 @@ Page({
     const keyword = String(e.detail.value || '').trim().toLowerCase();
     const picker = this.data.picker;
     const filtered = (picker.list || []).filter((item) => !keyword || item.name.toLowerCase().indexOf(keyword) >= 0);
-    this.setData({ picker: Object.assign({}, picker, { keyword, filtered }) });
+    this.setData({
+      picker: Object.assign({}, picker, {
+        keyword,
+        filtered,
+        tip: picker.step === 'room'
+          ? (filtered.length ? filtered.length + ' 间匹配，上下滑动查找' : '没有匹配的房间')
+          : picker.tip,
+      }),
+    });
   },
 
   onPickerSelect(e) {

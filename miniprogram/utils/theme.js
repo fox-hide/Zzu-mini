@@ -6,6 +6,8 @@ const THEMES = [
     key: 'default',
     name: '清亮配色',
     colors: ['#2f6bea', '#169b6c', '#e08a00', '#7554e8', '#e5484d'],
+    textColor: '#ffffff',
+    subTextColor: 'rgba(255, 255, 255, 0.86)',
     gradients: [
       'linear-gradient(160deg, #4f8cff, #2f6bea)',
       'linear-gradient(160deg, #2fc28d, #169b6c)',
@@ -17,13 +19,15 @@ const THEMES = [
   {
     key: 'research',
     name: '科研配色',
-    colors: ['#5f7f9f', '#607a69', '#967847', '#7b668e', '#956363'],
+    colors: ['#8fb3d2', '#9cc0a2', '#d9b982', '#b9a0ce', '#d29b9b'],
+    textColor: '#2f3e50',
+    subTextColor: 'rgba(47, 62, 80, 0.7)',
     gradients: [
-      'linear-gradient(160deg, #6a89a6, #5f7f9f)',
-      'linear-gradient(160deg, #6f8a78, #607a69)',
-      'linear-gradient(160deg, #a88754, #967847)',
-      'linear-gradient(160deg, #877397, #7b668e)',
-      'linear-gradient(160deg, #a27373, #956363)',
+      'linear-gradient(160deg, #c4dcec, #a9c6e0)',
+      'linear-gradient(160deg, #d1e3d3, #b4d0b8)',
+      'linear-gradient(160deg, #f3e3ca, #e6c99e)',
+      'linear-gradient(160deg, #e2d5ec, #cbb6dd)',
+      'linear-gradient(160deg, #f2d8d8, #e0b3b3)',
     ],
   },
 ];
@@ -77,6 +81,14 @@ function solidFor(name, key) {
   return theme.colors[hashIndex(name, theme.colors.length)];
 }
 
+function textColor(key) {
+  return themeOf(key || getTheme()).textColor;
+}
+
+function subTextColor(key) {
+  return themeOf(key || getTheme()).subTextColor;
+}
+
 module.exports = {
   getTheme,
   setTheme,
@@ -85,4 +97,6 @@ module.exports = {
   themeOf,
   gradientFor,
   solidFor,
+  textColor,
+  subTextColor,
 };
