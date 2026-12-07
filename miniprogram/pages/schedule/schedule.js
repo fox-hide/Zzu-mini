@@ -3,20 +3,11 @@
 const request = require('../../utils/request');
 const snapshot = require('../../store/snapshot');
 const dateUtil = require('../../utils/date');
+const theme = require('../../utils/theme');
 
 const UNIT_HEIGHT = 96; // 单节课在网格中的高度（rpx）
 const MIN_UNIT_COUNT = 10; // 至少展示 1-10 节，和截图一致
 const MAX_UNIT_COUNT = dateUtil.UNIT_TIMES.length; // 有晚课时自动扩展到 12 节
-const TONE_COUNT = 5;
-
-function hashString(str) {
-  const text = String(str || '');
-  let hash = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
-  }
-  return hash;
-}
 
 function truncate(text, maxLength) {
   const value = String(text || '');
@@ -42,6 +33,7 @@ Page({
     errorText: '',
     showDetail: false,
     detail: null,
+    theme: 'default',
   },
 
   onLoad() {
@@ -52,6 +44,7 @@ Page({
   },
 
   onShow() {
+    this.setData({ theme: theme.getTheme() });
     this.load(false);
   },
 
@@ -146,12 +139,15 @@ Page({
       const list = courses
         .filter((item) => Number(item.weekday) === day.weekday)
         .sort((a, b) => a.startUnit - b.startUnit)
-        .map((item) => Object.assign({}, item, {
-          tone: hashString(item.name) % TONE_COUNT,
-          shortName: truncate(item.name, 9),
-          roomShort: truncate((item.rooms && item.rooms[0]) || '', 9),
-          style: `top:${(item.startUnit - 1) * UNIT_HEIGHT + 4}rpx;height:${(item.endUnit - item.startUnit + 1) * UNIT_HEIGHT - 8}rpx;`,
-        }));
+        .map((item) => {
+          const color = theme.gradientFor(item.name, this.data.theme);
+          return Object.assign({}, item, {
+            color,
+            shortName: truncate(item.name, 9),
+            roomShort: truncate((item.rooms && item.rooms[0]) || '', 9),
+            style: `background:${color};top:${(item.startUnit - 1) * UNIT_HEIGHT + 4}rpx;height:${(item.endUnit - item.startUnit + 1) * UNIT_HEIGHT - 8}rpx;`,
+          });
+        });
       return Object.assign({}, day, { courses: list });
     });
 
@@ -242,7 +238,7 @@ Page({
         id: target.id,
         courseId: target.courseId,
         name: target.name,
-        tone: target.tone,
+        color: target.color,
         timeText: `第${target.startUnit}-${target.endUnit}节 · ${start.start || '--:--'}-${end.end || '--:--'}`,
         rooms: (target.rooms && target.rooms.length) ? target.rooms : ['未标注地点'],
         teacherName: target.teacher || '未标注',

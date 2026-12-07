@@ -2,12 +2,10 @@ const app = getApp();
 const request = require('../../utils/request');
 const snapshot = require('../../store/snapshot');
 const dateUtil = require('../../utils/date');
+const theme = require('../../utils/theme');
 
-const PALETTE = ['#1a73e8', '#0f9d58', '#f4b400', '#db4437', '#8e44ad', '#00acc1', '#fb8c00'];
 function colorFor(s) {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return PALETTE[h % PALETTE.length];
+  return theme.solidFor(s);
 }
 
 function greetingFor(hour) {

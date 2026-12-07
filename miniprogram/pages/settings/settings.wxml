@@ -30,6 +30,12 @@
     <view class="flex1">手动同步</view>
     <view class="muted">{{syncing ? '同步中…' : '›'}}</view>
   </view>
+  <view class="set-item row">
+    <view class="flex1">课表配色</view>
+    <picker mode="selector" range="{{themeOptions}}" range-key="name" value="{{themeIndex}}" bindchange="onThemeChange">
+      <view class="muted">{{themeOptions[themeIndex].name}} ›</view>
+    </picker>
+  </view>
   <view class="set-item row" wx:if="{{!demoMode}}" bindtap="onClearCache">
     <view class="flex1">清除数据缓存（保留登录）</view>
     <view class="muted">›</view>

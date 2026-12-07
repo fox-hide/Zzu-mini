@@ -27,8 +27,11 @@ const PATHS = {
   open: '/server/auth/host/open',
   token: '/server/auth/getToken',
   config: '/server/utilities/config',
+  location: '/server/utilities/location',
   account: '/server/utilities/account',
 };
+
+const LOCATION_TYPES = ['area', 'building', 'level', 'room'];
 
 function fail(code, message) {
   return { code: code || 'UPSTREAM_ERROR', message: message || '一卡通查询失败，请稍后重试' };
@@ -196,6 +199,39 @@ async function getAccessToken(userToken) {
   return { accessToken, cookie };
 }
 
+async function queryLocations(accessToken, cookie, utilityType, locationType, parent) {
+  const headers = { Authorization: accessToken };
+  if (cookie) headers.Cookie = cookie;
+  const source = parent || {};
+  const body = { utilityType, locationType };
+  ['area', 'building', 'unit', 'level'].forEach((key) => {
+    const value = String(source[key] || '').trim();
+    if (value) body[key] = value;
+  });
+  const res = await httpRequest(ECARD + PATHS.location, { method: 'POST', headers, body });
+  const parsed = parseJson(res.text);
+  if (!parsed) throw new Error('PARSE_ERROR');
+  if (parsed.code !== undefined && Number(parsed.code) !== 0) throw new Error('LOCATION_FAILED');
+  const resultData = parsed.resultData || {};
+  const list = Array.isArray(resultData.locationList) ? resultData.locationList : [];
+  return {
+    locationType: resultData.locationType || locationType,
+    locationList: list
+      .map((item) => ({
+        id: String(item.id !== undefined && item.id !== null ? item.id : (item.code !== undefined ? item.code : '')),
+        name: String(item.name || item.nameZh || ''),
+      }))
+      .filter((item) => item.id && item.name),
+    nextLocationType: resultData.nextLocationType || '',
+    end: !!resultData.end,
+  };
+}
+
+function locationText(info) {
+  if (!info || typeof info !== 'object') return '';
+  return [info.areaName, info.buildingName, info.levelName, info.roomName].filter(Boolean).join(' · ');
+}
+
 async function queryAccount(accessToken, room, cookie, locationInfo) {
   const headers = { Authorization: accessToken };
   if (cookie) headers.Cookie = cookie;
@@ -260,8 +296,23 @@ exports.main = async (event) => {
     return fail('INVALID_TOKEN', '登录态无效，请重新登录');
   }
 
+  const action = String(payload.action || 'energy');
+
   try {
     const auth = await getAccessToken(userToken);
+
+    if (action === 'locations') {
+      const utilityType = String(payload.utilityType || 'electric');
+      const locationType = String(payload.locationType || 'area');
+      if (utilityType !== 'electric') return fail('INVALID_UTILITY', '暂只支持电费房间');
+      if (LOCATION_TYPES.indexOf(locationType) === -1) return fail('INVALID_LOCATION', '房间层级不正确');
+      try {
+        const result = await queryLocations(auth.accessToken, auth.cookie, utilityType, locationType, payload);
+        return { code: 'OK', data: result };
+      } catch (e) {
+        return fail('LOCATION_FAILED', '房间列表加载失败，请稍后重试');
+      }
+    }
 
     let locationInfo = {};
     let lightTarget = lightRoom;
@@ -321,6 +372,7 @@ exports.main = async (event) => {
         card: { balance },
         lightRoom: lightTarget,
         acRoom: acTarget,
+        lightLabel: locationText(locationInfo),
         updatedAt: new Date().toISOString(),
       },
     };

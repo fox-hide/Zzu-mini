@@ -2,10 +2,53 @@
 
 <view class="topbar-note" wx:if="{{updatedText}}">更新于 {{updatedText}}</view>
 
+<view class="card room-card">
+  <view class="row room-head">
+    <view class="flex1">
+      <view class="title">房间绑定</view>
+      <view class="muted">选好后自动保存，下次进来直接查</view>
+    </view>
+    <view class="room-head-link" bindtap="openRoomPicker" data-for="light">选择房间</view>
+  </view>
+
+  <view class="room-row" bindtap="openRoomPicker" data-for="light">
+    <view class="room-icon light">照</view>
+    <view class="flex1">
+      <view class="room-name">照明用电</view>
+      <view class="room-value {{lightRoom ? '' : 'placeholder'}}">{{lightLabel || lightRoom || '未绑定，点这里选择'}}</view>
+    </view>
+    <view class="room-chevron">{{lightRoom ? '更换' : '选择'}} ›</view>
+  </view>
+
+  <view class="room-row" bindtap="openRoomPicker" data-for="ac">
+    <view class="room-icon ac">空</view>
+    <view class="flex1">
+      <view class="room-name">空调用电</view>
+      <view class="room-value {{acRoom ? '' : 'placeholder'}}">{{acLabel || acRoom || '未绑定，默认按照明 +4000 推导'}}</view>
+    </view>
+    <view class="room-chevron">{{acRoom ? '更换' : '选择'}} ›</view>
+  </view>
+
+  <view class="room-tip">首次绑定后会自动保存；换宿舍再点「更换」。空调不选时，会按照明房号 +4000 自动推导。</view>
+  <view wx:if="{{error}}" class="error-tip">{{error}}</view>
+
+  <button class="btn room-refresh" loading="{{loading}}" disabled="{{loading}}" bindtap="onRefresh">刷新电费</button>
+
+  <view class="manual-toggle" bindtap="toggleManual">{{showManual ? '收起手动输入' : '找不到房间？手动输入房间号'}}</view>
+  <view wx:if="{{showManual}}" class="manual-box">
+    <view class="field-label">照明房间号</view>
+    <input class="field-input" placeholder="如 101-42--83-426" value="{{lightRoom}}" bindinput="onLightInput" />
+    <view class="field-label" style="margin-top: 20rpx;">空调房间号（可留空）</view>
+    <input class="field-input" placeholder="留空自动按照明 +4000 推导" value="{{acRoom}}" bindinput="onAcInput" />
+    <button class="btn btn-outline" style="margin-top: 20rpx;" bindtap="onSaveRooms">保存手动房间</button>
+  </view>
+</view>
+
 <view class="card">
   <view class="row">
     <view class="flex1">
       <view class="title">照明</view>
+      <view class="muted room-sub">{{lightLabel || lightRoom || '未绑定房间'}}</view>
       <view class="energy-value" wx:if="{{energy && energy.light && energy.light.quantity != null}}">
         {{energy.light.quantity}}<text class="energy-unit"> 度</text>
       </view>
@@ -21,6 +64,7 @@
   <view class="row">
     <view class="flex1">
       <view class="title">空调</view>
+      <view class="muted room-sub">{{acLabel || acRoom || '未绑定房间'}}</view>
       <view class="energy-value" wx:if="{{energy && energy.ac && energy.ac.quantity != null}}">
         {{energy.ac.quantity}}<text class="energy-unit"> 度</text>
       </view>
@@ -38,15 +82,44 @@
   <view class="muted" wx:else>暂无数据</view>
 </view>
 
-<view class="card">
-  <view class="muted" style="margin-bottom: 16rpx;">房间号格式为 area-building--unit-room。照明留空时，进入页面会自动用一卡通返回的默认照明房间并回填；空调默认按「照明房号 + 4000、表位 +1」自动推导（如 425 → 4425），也可手动填写覆盖。电费需先部署 zzuEnergy 云函数。</view>
-  <view class="field-label">照明表计房间号（留空自动获取）</view>
-  <input class="field-input" placeholder="如 101-42--83-425，可留空" value="{{lightRoom}}" bindinput="onLightInput" />
-  <view class="field-label" style="margin-top: 24rpx;">空调表计房间号（默认自动推导）</view>
-  <input class="field-input" placeholder="留空自动按照明房号 + 4000 推导" value="{{acRoom}}" bindinput="onAcInput" />
-  <view class="row" style="margin-top: 24rpx;">
-    <button class="btn btn-outline flex1" style="margin-right: 16rpx;" bindtap="onSaveRooms">保存房间</button>
-    <button class="btn flex1" loading="{{loading}}" disabled="{{loading}}" bindtap="onRefresh">刷新</button>
+<view class="picker-mask" wx:if="{{picker.show}}" bindtap="closePicker">
+  <view class="picker-sheet" catchtap="noop">
+    <view class="picker-head">
+      <view class="picker-cancel" bindtap="closePicker">取消</view>
+      <view class="picker-title">选择房间</view>
+      <view class="picker-confirm {{picker.selected ? '' : 'disabled'}}" bindtap="confirmPicker">确定</view>
+    </view>
+
+    <view class="picker-crumbs">
+      <block wx:for="{{picker.crumbs}}" wx:key="type">
+        <text class="picker-crumb" data-index="{{index}}" bindtap="onCrumbTap">{{item.name}}</text>
+        <text class="picker-sep" wx:if="{{index < picker.crumbs.length - 1}}">›</text>
+      </block>
+    </view>
+
+    <view class="picker-search" wx:if="{{picker.step === 'room'}}">
+      <input class="picker-search-input" placeholder="请输入房间" value="{{picker.keyword}}" bindinput="onPickerSearch" />
+    </view>
+
+    <scroll-view scroll-y class="picker-list">
+      <view wx:if="{{picker.loading}}" class="picker-empty">加载中…</view>
+      <view wx:elif="{{picker.error}}" class="picker-empty error">{{picker.error}}</view>
+      <view wx:elif="{{picker.filtered.length === 0}}" class="picker-empty">暂无可选</view>
+      <view wx:else>
+        <view
+          class="picker-item {{picker.selected && picker.selected.id === item.id ? 'selected' : ''}}"
+          wx:for="{{picker.filtered}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          data-name="{{item.name}}"
+          bindtap="onPickerSelect"
+        >
+          <text class="picker-item-name">{{item.name}}</text>
+          <text class="picker-check" wx:if="{{picker.selected && picker.selected.id === item.id}}">✓</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="picker-tip">{{picker.tip}}</view>
   </view>
-  <view wx:if="{{error}}" class="error-tip" style="margin-top: 16rpx;">{{error}}</view>
 </view>

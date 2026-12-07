@@ -5,6 +5,7 @@ const snapshot = require('../../store/snapshot');
 const auth = require('../../utils/auth');
 const privacy = require('../../utils/privacy');
 const demo = require('../../utils/demo');
+const theme = require('../../utils/theme');
 
 function sessionLeftText(expireAt) {
   const left = Number(expireAt) - Date.now();
@@ -25,6 +26,8 @@ Page({
     syncing: false,
     userName: '',
     identity: '',
+    themeOptions: theme.options(),
+    themeIndex: 0,
   },
 
   onShow() {
@@ -32,6 +35,7 @@ Page({
     const demoMode = demo.isDemoMode();
     this.setData({
       demoMode,
+      themeIndex: theme.indexOf(theme.getTheme()),
       loggedIn: !!token && !demoMode,
       deviceLast4: app.getDeviceId().slice(-4),
       sessionText: token && !demoMode ? sessionLeftText(app.getSessionExpireAt()) : '',
@@ -69,6 +73,15 @@ Page({
 
   onPrivacy() {
     privacy.openPrivacyContract();
+  },
+
+  onThemeChange(e) {
+    const index = Number(e.detail.value);
+    const option = this.data.themeOptions[index];
+    if (!option) return;
+    theme.setTheme(option.key);
+    this.setData({ themeIndex: index });
+    wx.showToast({ title: '已切换为' + option.name, icon: 'none' });
   },
 
   onExitDemo() {

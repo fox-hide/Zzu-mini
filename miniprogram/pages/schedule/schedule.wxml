@@ -40,7 +40,7 @@
       </view>
       <view class="day-body" style="height:{{gridHeight}}rpx">
         <view
-          class="course-block tone-{{course.tone}}"
+          class="course-block"
           wx:for="{{item.courses}}"
           wx:for-item="course"
           wx:key="id"
@@ -64,7 +64,7 @@
 <!-- 课程详情 -->
 <view class="modal-mask" wx:if="{{showDetail}}" bindtap="closeDetail">
   <view class="detail-card" catchtap="noop">
-    <view class="detail-ribbon tone-{{detail.tone}}"></view>
+    <view class="detail-ribbon" style="background: {{detail.color}};"></view>
     <view class="detail-head">
       <view class="detail-name">{{detail.name}}</view>
       <view class="detail-close" bindtap="closeDetail">×</view>

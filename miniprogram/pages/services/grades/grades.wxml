@@ -2,31 +2,55 @@
 
 <view class="topbar-note" wx:if="{{updatedText}}">更新于 {{updatedText}}</view>
 
-<view class="card">
-  <view class="row">
-    <view class="flex1">
-      <view class="muted">绩点</view>
+<view class="card summary-card">
+  <view class="summary-main">
+    <view class="summary-block">
+      <view class="muted">总绩点</view>
       <view class="gpa-value">{{gpa != null ? gpa : '—'}}</view>
     </view>
-    <view class="flex1">
+    <view class="summary-divider"></view>
+    <view class="summary-block">
       <view class="muted">排名 / 总人数</view>
-      <view class="gpa-value">{{rank != null ? rank + ' / ' + total : '—'}}</view>
+      <view class="rank-value">{{rank != null ? rank + ' / ' + total : '—'}}</view>
     </view>
   </view>
-  <view class="muted" style="margin-top: 12rpx;">排名为学校返回口径</view>
+  <view class="summary-meta">已出 {{totalCourses}} 门 · {{totalCreditsText}} 学分<text wx:if="{{termName}}"> · {{termName}}</text></view>
 </view>
 
-<view class="card">
-  <view class="title">课程成绩</view>
-  <view wx:if="{{grades.length === 0}}" class="empty-state">
-    <view class="empty-icon">📄</view>
-    <view>本学期暂无成绩</view>
-  </view>
-  <view wx:for="{{grades}}" wx:key="index" class="grade-item">
+<view class="banner" wx:if="{{error}}">{{error}}</view>
+
+<view class="empty-card" wx:if="{{groups.length === 0 && !loading}}">
+  <view class="empty-icon">📄</view>
+  <view class="empty-title">暂无成绩</view>
+  <view class="muted">成绩公布后会按学期自动归档</view>
+</view>
+
+<view class="semester-card" wx:for="{{groups}}" wx:key="key">
+  <view class="semester-head">
     <view class="flex1">
-      <view class="grade-name">{{item.courseNameZh}}</view>
-      <view class="muted grade-meta">{{item.semesterName}} · {{item.credits}} 学分 · {{item.studyType}}</view>
+      <view class="semester-title">
+        {{item.label}}
+        <text wx:if="{{item.isCurrent}}" class="current-tag">当前学期</text>
+      </view>
+      <view class="semester-meta">
+        {{item.count}} 门 · {{item.creditsText}} 学分
+        <text wx:if="{{item.gpaText}}"> · 学期绩点 {{item.gpaText}}</text>
+      </view>
     </view>
-    <view class="grade-score">{{item.finalGrade}}</view>
+  </view>
+  <view class="course-list">
+    <view wx:for="{{item.courses}}" wx:for-item="course" wx:key="id" class="grade-item">
+      <view class="flex1">
+        <view class="grade-name">{{course.courseNameZh}}</view>
+        <view class="grade-meta">
+          {{course.credits}} 学分
+          <text wx:if="{{course.studyType}}"> · {{course.studyType}}</text>
+          <text wx:if="{{course.gpText}}"> · 绩点 {{course.gpText}}</text>
+        </view>
+      </view>
+      <view class="grade-score {{course.gradeTone}}">{{course.finalGrade}}</view>
+    </view>
   </view>
 </view>
+
+<view class="grade-tip" wx:if="{{groups.length > 0}}">按学期从近到远排列 · 学期绩点按学分加权，仅供参考</view>

@@ -34,6 +34,7 @@ function clearAllCache() {
     (info.keys || []).forEach((k) => {
       if (k.indexOf(PREFIX) !== 0) return;
       if (k === 'zzu:v1:deviceId') return;
+      if (k === 'zzu:v1:scheduleTheme') return;
       if (k.indexOf('zzu:v1:auth:') === 0) return;
       wx.removeStorageSync(k);
     });

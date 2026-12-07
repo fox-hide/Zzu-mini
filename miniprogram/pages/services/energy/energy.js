@@ -3,20 +3,107 @@ const request = require('../../../utils/request');
 const snapshot = require('../../../store/snapshot');
 const dateUtil = require('../../../utils/date');
 
+const MOCK_AREAS = [
+  { id: '101', name: '北校区' },
+  { id: '99', name: '主校区' },
+];
+const MOCK_BUILDINGS = [
+  { id: '42', name: '北区4号楼' },
+  { id: '43', name: '北区5号楼AB区' },
+];
+const MOCK_LEVELS = [
+  { id: '83', name: '照明用电' },
+  { id: '84', name: '空调用电' },
+];
+
+function emptyPicker() {
+  return {
+    show: false,
+    forType: 'light',
+    step: 'area',
+    crumbs: [{ type: 'area', name: '校区' }],
+    list: [],
+    filtered: [],
+    selected: null,
+    loading: false,
+    error: '',
+    keyword: '',
+    area: '',
+    areaName: '',
+    building: '',
+    buildingName: '',
+    unit: '',
+    level: '',
+    levelName: '',
+    tip: '先选择校区',
+  };
+}
+
+function roomNameOf(code) {
+  const text = String(code || '');
+  const right = text.split('--')[1] || '';
+  const parts = right.split('-');
+  const room = parts.slice(1).join('-');
+  return room ? room + '房间' : text;
+}
+
+function crumbsFor(picker, step) {
+  const list = [];
+  if (picker.area) list.push({ type: 'area', name: picker.areaName });
+  if (picker.building) list.push({ type: 'building', name: picker.buildingName });
+  if (picker.level) list.push({ type: 'level', name: picker.levelName });
+  if (step === 'area') list.push({ type: 'area', name: '校区' });
+  else if (step === 'building') list.push({ type: 'building', name: '楼栋' });
+  else if (step === 'level') list.push({ type: 'level', name: '表类型' });
+  else list.push({ type: 'room', name: '房间' });
+  return list;
+}
+
+function mockLocations(locationType, parents) {
+  if (locationType === 'area') {
+    return { locationType, locationList: MOCK_AREAS, nextLocationType: 'building', end: false };
+  }
+  if (locationType === 'building') {
+    return { locationType, locationList: MOCK_BUILDINGS, nextLocationType: 'level', end: false };
+  }
+  if (locationType === 'level') {
+    return { locationType, locationList: MOCK_LEVELS, nextLocationType: 'room', end: false };
+  }
+  const isAc = String(parents.level || '') === '84';
+  return {
+    locationType,
+    locationList: [{
+      id: isAc ? '101-42--84-4426' : '101-42--83-426',
+      name: isAc ? '4426房间' : '426房间',
+    }],
+    nextLocationType: '',
+    end: true,
+  };
+}
+
 Page({
   data: {
     lightRoom: '',
     acRoom: '',
+    lightLabel: '',
+    acLabel: '',
     energy: null,
     card: null,
     updatedText: '',
     error: '',
     loading: false,
+    showManual: false,
+    picker: emptyPicker(),
   },
 
   onShow() {
     const rooms = snapshot.getRooms();
-    this.setData({ lightRoom: rooms.lightRoom || '', acRoom: rooms.acRoom || '' });
+    this.setData({
+      lightRoom: rooms.lightRoom || '',
+      acRoom: rooms.acRoom || '',
+      lightLabel: rooms.lightLabel || '',
+      acLabel: rooms.acLabel || '',
+    });
 
     const cached = snapshot.readSnapshot('energy');
     if (cached) {
@@ -27,60 +114,307 @@ Page({
       });
     }
 
-    // 演示模式：直接拉示例电费，保证审核员一进来就能看到数据
     if (request.isMockEnabled() && !this._autoTried) {
       this._autoTried = true;
       this.onRefresh();
       return;
     }
 
-    // 没有绑定房间时，进入页面自动尝试用账号默认房间同步一次
-    if (!rooms.lightRoom && !this._autoTried && request.getUserToken() && !request.isMockEnabled()) {
+    if (!this._autoTried && request.getUserToken() && !request.isMockEnabled()) {
       this._autoTried = true;
       this.onRefresh();
     }
   },
 
+  roomNameOf,
+
   onLightInput(e) {
     this.setData({ lightRoom: e.detail.value });
   },
+
   onAcInput(e) {
     this.setData({ acRoom: e.detail.value });
   },
 
+  toggleManual() {
+    this.setData({ showManual: !this.data.showManual });
+  },
+
   async onSaveRooms() {
-    const { lightRoom, acRoom } = this.data;
-    snapshot.saveRooms({ lightRoom: lightRoom.trim(), acRoom: acRoom.trim() });
-    this.setData({ error: '' });
-    wx.showToast({ title: '已保存', icon: 'success' });
+    const light = (this.data.lightRoom || '').trim();
+    const ac = (this.data.acRoom || '').trim();
+    snapshot.saveRooms({
+      lightRoom: light,
+      acRoom: ac,
+      lightLabel: light,
+      acLabel: ac,
+    });
+    this.setData({ showManual: false, error: '' });
+    wx.showToast({ title: '已保存房间', icon: 'success' });
+    this.onRefresh();
   },
 
   async onRefresh() {
-    const { lightRoom, acRoom } = this.data;
+    const light = (this.data.lightRoom || '').trim();
+    const ac = (this.data.acRoom || '').trim();
     if (!request.getUserToken() && !request.isMockEnabled()) {
       wx.navigateTo({ url: '/pages/login/login' });
       return;
     }
     this.setData({ loading: true, error: '' });
     try {
-      const data = await snapshot.fetchEnergy(request.getUserToken(), lightRoom.trim(), acRoom.trim());
-      const resolvedLight = (data && data.lightRoom) || lightRoom.trim();
-      const resolvedAc = data && typeof data.acRoom === 'string' ? data.acRoom : acRoom.trim();
+      const data = await snapshot.fetchEnergy(request.getUserToken(), light, ac);
+      const resolvedLight = (data && data.lightRoom) || light;
+      const resolvedAc = data && typeof data.acRoom === 'string' ? data.acRoom : ac;
+      const lightLabel = this.data.lightLabel || (data && data.lightLabel) || resolvedLight;
+      let acLabel = this.data.acLabel;
+      if (!resolvedAc) {
+        acLabel = '';
+      } else if (!acLabel) {
+        acLabel = (ac ? '空调 · ' : '自动推导 · ') + roomNameOf(resolvedAc);
+      }
       this.setData({
         energy: data.energy,
         card: data.card,
         lightRoom: resolvedLight,
         acRoom: resolvedAc,
+        lightLabel,
+        acLabel,
         updatedText: '刚刚',
         loading: false,
         error: '',
       });
-      // 自动获取到的照明/空调房间号回填并保存，方便首页快捷卡直接刷新
-      if (resolvedLight && (resolvedLight !== lightRoom.trim() || resolvedAc !== acRoom.trim())) {
-        snapshot.saveRooms({ lightRoom: resolvedLight, acRoom: resolvedAc });
+      if (resolvedLight) {
+        const old = snapshot.getRooms();
+        snapshot.saveRooms(Object.assign({}, old, {
+          lightRoom: resolvedLight,
+          acRoom: resolvedAc,
+          lightLabel,
+          acLabel,
+        }));
       }
     } catch (e) {
       this.setData({ error: (e && e.message) || '电费更新失败', loading: false });
     }
   },
+
+  openRoomPicker(e) {
+    if (!request.getUserToken() && !request.isMockEnabled()) {
+      wx.navigateTo({ url: '/pages/login/login' });
+      return;
+    }
+    const forType = e.currentTarget.dataset.for === 'ac' ? 'ac' : 'light';
+    const picker = emptyPicker();
+    picker.show = true;
+    picker.forType = forType;
+    picker.loading = true;
+    this.setData({ picker });
+    this.loadPickerStep('area', picker);
+  },
+
+  closePicker() {
+    this._pickerSeq = (this._pickerSeq || 0) + 1;
+    this.setData({ picker: Object.assign({}, this.data.picker, { show: false, loading: false, error: '' }) });
+  },
+
+  async fetchLocations(locationType, parents) {
+    if (request.isMockEnabled()) return mockLocations(locationType, parents);
+    if (!wx.cloud) throw new Error('当前基础库不支持云开发');
+    const token = request.getUserToken();
+    if (!token) throw new Error('登录已过期，请重新登录');
+    let res;
+    try {
+      res = await wx.cloud.callFunction({
+        name: 'zzuEnergy',
+        data: {
+          action: 'locations',
+          userToken: token,
+          utilityType: 'electric',
+          locationType,
+          area: parents.area || '',
+          building: parents.building || '',
+          unit: parents.unit || '',
+          level: parents.level || '',
+        },
+      });
+    } catch (e) {
+      throw new Error('云函数调用失败：请确认已重新部署 zzuEnergy');
+    }
+    const result = res && res.result;
+    if (!result || result.code !== 'OK') {
+      throw new Error((result && result.message) || '房间列表加载失败');
+    }
+    const data = result.data || {};
+    if (!Array.isArray(data.locationList)) {
+      throw new Error('云函数版本较旧，请重新部署 zzuEnergy');
+    }
+    return data;
+  },
+
+  async loadPickerStep(step, basePicker) {
+    const seq = (this._pickerSeq || 0) + 1;
+    this._pickerSeq = seq;
+    const picker = Object.assign({}, basePicker || this.data.picker, {
+      step,
+      loading: true,
+      error: '',
+      list: [],
+      filtered: [],
+      selected: null,
+    });
+    picker.crumbs = crumbsFor(picker, step);
+    picker.tip = step === 'area' ? '先选择校区'
+      : step === 'building' ? '选择楼栋'
+        : step === 'level' ? '选择照明或空调用电'
+          : '选择房间后点确定';
+    this.setData({ picker });
+
+    try {
+      const data = await this.fetchLocations(step, {
+        area: picker.area,
+        building: picker.building,
+        unit: picker.unit,
+        level: picker.level,
+      });
+      if (seq !== this._pickerSeq) return;
+      const list = (data.locationList || []).map((item) => ({
+        id: String(item.id || ''),
+        name: String(item.name || item.nameZh || ''),
+      })).filter((item) => item.id && item.name);
+      this.setData({
+        picker: Object.assign({}, picker, {
+          loading: false,
+          list,
+          filtered: list,
+          tip: step === 'room' ? '选择房间后点确定' : picker.tip,
+        }),
+      });
+    } catch (e) {
+      if (seq !== this._pickerSeq) return;
+      this.setData({
+        picker: Object.assign({}, picker, {
+          loading: false,
+          error: (e && e.message) || '房间列表加载失败',
+        }),
+      });
+    }
+  },
+
+  onCrumbTap(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    const picker = Object.assign({}, this.data.picker);
+    const crumb = (picker.crumbs || [])[index];
+    if (!crumb) return;
+    if (crumb.type === 'area') {
+      picker.area = '';
+      picker.areaName = '';
+      picker.building = '';
+      picker.buildingName = '';
+      picker.level = '';
+      picker.levelName = '';
+      picker.selected = null;
+      this.loadPickerStep('area', picker);
+    } else if (crumb.type === 'building') {
+      picker.building = '';
+      picker.buildingName = '';
+      picker.level = '';
+      picker.levelName = '';
+      picker.selected = null;
+      this.loadPickerStep('building', picker);
+    } else if (crumb.type === 'level') {
+      picker.level = '';
+      picker.levelName = '';
+      picker.selected = null;
+      this.loadPickerStep('level', picker);
+    }
+  },
+
+  onPickerSearch(e) {
+    const keyword = String(e.detail.value || '').trim().toLowerCase();
+    const picker = this.data.picker;
+    const filtered = (picker.list || []).filter((item) => !keyword || item.name.toLowerCase().indexOf(keyword) >= 0);
+    this.setData({ picker: Object.assign({}, picker, { keyword, filtered }) });
+  },
+
+  onPickerSelect(e) {
+    const id = String(e.currentTarget.dataset.id || '');
+    const name = String(e.currentTarget.dataset.name || '');
+    const picker = Object.assign({}, this.data.picker);
+    const step = picker.step;
+    if (step === 'area') {
+      picker.area = id;
+      picker.areaName = name;
+      picker.building = '';
+      picker.buildingName = '';
+      picker.level = '';
+      picker.levelName = '';
+      picker.selected = null;
+      this.loadPickerStep('building', picker);
+    } else if (step === 'building') {
+      picker.building = id;
+      picker.buildingName = name;
+      picker.level = '';
+      picker.levelName = '';
+      picker.selected = null;
+      this.loadPickerStep('level', picker);
+    } else if (step === 'level') {
+      picker.level = id;
+      picker.levelName = name;
+      picker.selected = null;
+      this.loadPickerStep('room', picker);
+    } else {
+      picker.selected = { id, name };
+      this.setData({ picker });
+    }
+  },
+
+  confirmPicker() {
+    const picker = this.data.picker;
+    const selected = picker.selected;
+    if (!selected) {
+      wx.showToast({ title: '请先选择房间', icon: 'none' });
+      return;
+    }
+    const isAc = /空调/.test(picker.levelName) || (!/照明/.test(picker.levelName) && picker.forType === 'ac');
+    const roomId = selected.id.indexOf('--') >= 0
+      ? selected.id
+      : picker.area + '-' + picker.building + '--' + picker.level + '-' + selected.id;
+    const label = [picker.areaName, picker.buildingName, selected.name].filter(Boolean).join(' · ');
+    const meta = {
+      area: picker.area,
+      areaName: picker.areaName,
+      building: picker.building,
+      buildingName: picker.buildingName,
+      level: picker.level,
+      levelName: picker.levelName,
+    };
+    const rooms = Object.assign({}, snapshot.getRooms());
+    if (isAc) {
+      rooms.acRoom = roomId;
+      rooms.acLabel = label;
+      rooms.acMeta = meta;
+    } else {
+      rooms.lightRoom = roomId;
+      rooms.lightLabel = label;
+      rooms.lightMeta = meta;
+      // 换照明房间时把旧空调绑定清掉，交给 +4000 重新推导，避免跨楼错配
+      if (picker.forType !== 'ac') {
+        rooms.acRoom = '';
+        rooms.acLabel = '';
+        rooms.acMeta = null;
+      }
+    }
+    snapshot.saveRooms(rooms);
+    this.setData({
+      lightRoom: rooms.lightRoom || '',
+      acRoom: rooms.acRoom || '',
+      lightLabel: rooms.lightLabel || '',
+      acLabel: rooms.acLabel || '',
+      picker: Object.assign({}, picker, { show: false, loading: false, error: '' }),
+    });
+    wx.showToast({ title: isAc ? '已绑定空调房间' : '已绑定照明房间', icon: 'success' });
+    this.onRefresh();
+  },
+
+  noop() {},
 });
