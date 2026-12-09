@@ -3,12 +3,15 @@
 const request = require('../../../utils/request');
 const cache = require('../../../utils/cache');
 const dateUtil = require('../../../utils/date');
+const snapshot = require('../../../store/snapshot');
 
 const JWXT = request.DOMAINS.jwxt;
 const PAGE_SIZE = 44;
 const UNITS = dateUtil.UNIT_TIMES;
 const DAY_UNITS = UNITS.length;
-const ROOM_CACHE_TTL = 5 * 60 * 1000;
+const ROOM_CACHE_TTL = snapshot.TTL.rooms;
+// 校区/楼栋目录变化很慢，复用 snapshot 里统一的 7 天目录 TTL，避免页面里再写一份魔数
+const CATALOG_CACHE_TTL = snapshot.TTL.catalog;
 
 const UNIT_START_KEYS = ['startUnit', 'startUnitNo', 'start_unit', 'startSection', 'startSectionNo', 'beginUnit', 'startLesson', 'unitStart'];
 const UNIT_END_KEYS = ['endUnit', 'endUnitNo', 'end_unit', 'endSection', 'endSectionNo', 'endLesson', 'unitEnd'];
@@ -265,7 +268,7 @@ function decorateRoom(room, focus) {
   }
 
   let freeText = '空闲时段 ' + rangesText(room.freeUnits);
-  if (allFree) freeText = '1-12 节全天空闲';
+  if (allFree) freeText = '1-' + DAY_UNITS + ' 节全天空闲';
   if (allBusy) freeText = '今天没有空闲节次';
 
   return Object.assign({}, room, {
@@ -334,11 +337,25 @@ Page({
 
   onShow() {
     this.loadCampuses();
-    if (!this._base || !this._base.length) return;
-    // 跨节次回到页面时，重新标记“当前节”
-    this.applyRooms(this._updatedAt || Date.now());
-    // 占用数据超过缓存时长，自动静默刷新一次
-    if (Date.now() - (this._updatedAt || 0) > ROOM_CACHE_TTL) this.runQuery();
+    if (this._base && this._base.length) {
+      // 跨节次回到页面时，重新标记“当前节”
+      this.applyRooms(this._updatedAt || Date.now());
+      // 占用数据超过缓存时长，自动静默刷新一次
+      if (Date.now() - (this._updatedAt || 0) > ROOM_CACHE_TTL) this.runQuery();
+      return;
+    }
+    // 首次进入（真实模式）：目录已经选好但还没查询过，自动查一次，
+    // 免得用户以为页面坏了；演示模式仍由 applyBuildings 里的自动查询负责
+    if (
+      !this._userPicked &&
+      !this.data.queried &&
+      !this._autoQuerying &&
+      this.data.campusIndex >= 0 &&
+      this.data.buildingIndex >= 0
+    ) {
+      this._autoQuerying = true;
+      this.runQuery();
+    }
   },
 
   onPullDownRefresh() {
@@ -355,7 +372,7 @@ Page({
     if (cached && !cached.stale) this.applyCampuses(cached.data);
     try {
       const data = await request.get(JWXT + '/eams-micro-server/api/v1/room/place/campus');
-      cache.writeCache('classroom:catalog:campus', data || [], 7 * 24 * 3600 * 1000);
+      cache.writeCache('classroom:catalog:campus', data || [], CATALOG_CACHE_TTL);
       this.applyCampuses(data);
     } catch (e) {
       // 目录失败保留缓存，不打断页面
@@ -371,8 +388,9 @@ Page({
     const current = this.data.campuses[this.data.campusIndex];
     let index = -1;
     if (current) index = list.findIndex((item) => item.id === current.id);
-    // 演示模式自动选第一个校区，方便审核员直接看到数据
-    if (index < 0 && request.isMockEnabled()) index = 0;
+    // 没有已选校区时默认选第一个：真实模式也需要一个默认值，
+    // 否则 campusIndex 恒为 -1，下面的首次自动查询分支永远不可达
+    if (index < 0) index = 0;
     this.setData({ campuses: list, campusIndex: index });
     if (index >= 0) this.loadBuildings(list[index].id);
   },
@@ -380,6 +398,8 @@ Page({
   onCampusChange(e) {
     const index = Number(e.detail.value);
     const campus = this.data.campuses[index];
+    // 用户手动选过之后不再自动查询，交给用户点「查询」
+    this._userPicked = true;
     this.resetResults();
     this.setData({ campusIndex: index, buildings: [], buildingIndex: -1, buildingName: '' });
     if (campus) this.loadBuildings(campus.id);
@@ -393,7 +413,7 @@ Page({
       const data = await request.get(
         JWXT + '/eams-micro-server/api/v1/room/place/building?campusAssoc=' + campusId
       );
-      cache.writeCache(key, data || [], 7 * 24 * 3600 * 1000);
+      cache.writeCache(key, data || [], CATALOG_CACHE_TTL);
       this.applyBuildings(data);
     } catch (e) {
       // 目录失败保留缓存
@@ -408,14 +428,15 @@ Page({
     const current = this.data.buildings[this.data.buildingIndex];
     let index = -1;
     if (current) index = list.findIndex((item) => item.id === current.id);
-    if (index < 0 && request.isMockEnabled()) index = 0;
+    if (index < 0) index = 0;
     this.setData({
       buildings: list,
       buildingIndex: index,
       buildingName: index >= 0 ? list[index].name : '',
     });
-    // 演示模式自动查询一次，审核员不用手动点
-    if (request.isMockEnabled() && index >= 0 && !this.data.queried && !this._autoQuerying) {
+    // 目录刚加载好时自动查询一次：演示模式让审核员直接看到数据，
+    // 真实模式也避免用户以为页面坏了；用户手动切过校区/楼栋后不再自动查
+    if (index >= 0 && !this.data.queried && !this._autoQuerying && !this._userPicked) {
       this._autoQuerying = true;
       this.onQuery();
     }
@@ -424,6 +445,7 @@ Page({
   onBuildingChange(e) {
     const index = Number(e.detail.value);
     const building = this.data.buildings[index];
+    this._userPicked = true;
     this.resetResults();
     this.setData({
       buildingIndex: index,
@@ -468,6 +490,8 @@ Page({
     const campus = this.data.campuses[this.data.campusIndex];
     const building = this.data.buildings[this.data.buildingIndex];
     if (!campus || !building) {
+      // 目录还没就绪就提前退出时，必须放开自动查询锁，否则目录加载完也不会再自动查
+      this._autoQuerying = false;
       this.setData({ error: '请先选择校区和楼栋' });
       return;
     }
@@ -508,6 +532,8 @@ Page({
           : ((e && e.message) || '空教室查询失败，请稍后重试'),
       });
       if (!fallback) this._decorated = [];
+    } finally {
+      this._autoQuerying = false;
     }
   },
 

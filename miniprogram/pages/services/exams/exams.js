@@ -14,7 +14,11 @@ Page({
   onShow() {
     const cached = snapshot.readSnapshot('exams');
     if (cached) {
-      this.setData({ exams: cached.data || [], updatedText: dateUtil.formatRelative(cached.savedAt) });
+      // 历史快照可能没有 id 字段，统一补一次，保证 wx:key 稳定
+      this.setData({
+        exams: snapshot.normalizeExams(cached.data || []),
+        updatedText: dateUtil.formatRelative(cached.savedAt),
+      });
     }
     this.refresh();
   },

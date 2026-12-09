@@ -97,6 +97,12 @@ Page({
   },
 
   onShow() {
+    // 换账号或重新登录后 token 会变，重置一次性自动刷新标记
+    const token = request.getUserToken();
+    if (token !== this._autoToken) {
+      this._autoToken = token;
+      this._autoTried = false;
+    }
     const rooms = snapshot.getRooms();
     this.setData({
       lightRoom: rooms.lightRoom || '',
@@ -126,8 +132,6 @@ Page({
     }
   },
 
-  roomNameOf,
-
   onLightInput(e) {
     this.setData({ lightRoom: e.detail.value });
   },
@@ -143,13 +147,22 @@ Page({
   async onSaveRooms() {
     const light = (this.data.lightRoom || '').trim();
     const ac = (this.data.acRoom || '').trim();
+    const old = snapshot.getRooms();
+    // 手填房号时不要用原始编码覆盖已绑定房间的中文 label：
+    // 房号没变就沿用旧 label，变了才用统一的 roomNameOf 重新格式化
+    const lightLabel = light && light === (old.lightRoom || '') && old.lightLabel
+      ? old.lightLabel
+      : (light ? roomNameOf(light) : '');
+    const acLabel = ac && ac === (old.acRoom || '') && old.acLabel
+      ? old.acLabel
+      : (ac ? '空调 · ' + roomNameOf(ac) : '');
     snapshot.saveRooms({
       lightRoom: light,
       acRoom: ac,
-      lightLabel: light,
-      acLabel: ac,
+      lightLabel,
+      acLabel,
     });
-    this.setData({ showManual: false, error: '' });
+    this.setData({ showManual: false, error: '', lightLabel, acLabel });
     wx.showToast({ title: '已保存房间', icon: 'success' });
     this.onRefresh();
   },
@@ -163,7 +176,11 @@ Page({
       const data = await snapshot.fetchEnergy(request.getUserToken(), light, ac);
       const resolvedLight = (data && data.lightRoom) || light;
       const resolvedAc = data && typeof data.acRoom === 'string' ? data.acRoom : ac;
-      const lightLabel = this.data.lightLabel || (data && data.lightLabel) || resolvedLight;
+      // 房间变了就重算 label，否则沿用当前显示（避免换绑后仍显示旧房间名）
+      const sameLightRoom = resolvedLight === (this.data.lightRoom || '');
+      const lightLabel = sameLightRoom && this.data.lightLabel
+        ? this.data.lightLabel
+        : ((data && data.lightLabel) || (resolvedLight ? roomNameOf(resolvedLight) : ''));
       let acLabel = this.data.acLabel;
       if (!resolvedAc) {
         acLabel = '';
@@ -400,11 +417,9 @@ Page({
       rooms.lightLabel = label;
       rooms.lightMeta = meta;
       // 换照明房间时把旧空调绑定清掉，交给 +4000 重新推导，避免跨楼错配
-      if (picker.forType !== 'ac') {
-        rooms.acRoom = '';
-        rooms.acLabel = '';
-        rooms.acMeta = null;
-      }
+      rooms.acRoom = '';
+      rooms.acLabel = '';
+      rooms.acMeta = null;
     }
     snapshot.saveRooms(rooms);
     this.setData({

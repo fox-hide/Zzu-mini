@@ -1,3 +1,12 @@
+.banner {
+  margin: 0 24rpx 16rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 14rpx;
+  background: #fff0f1;
+  color: #c62f3a;
+  font-size: 21rpx;
+}
+
 .exam-item {
   display: flex;
   align-items: center;

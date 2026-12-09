@@ -4,7 +4,7 @@
 //
 // 关键防踩坑：MFA 全程复用同一个 state，valid 成功后直接用该 state 登录，
 // 严禁在 valid 与 login 之间重复调用 mfa/detect（会触发 exception.mfa.verify.error）。
-const { ApiError } = require('./errors');
+const { ApiError, getErrorMessage } = require('./errors');
 
 const CAS = 'https://cas.s.zzu.edu.cn';
 const AUTHX = 'https://authx-service.s.zzu.edu.cn';
@@ -13,6 +13,27 @@ const AUTHX = 'https://authx-service.s.zzu.edu.cn';
 const CAS_APP_ID = 'com.supwisdom.zzu';
 const CAS_OS_TYPE = 'android';
 const MFA_ATTEST_FALLBACK = 'https://cas.s.zzu.edu.cn/attest';
+// MFA attest 域名由上游响应下发，必须白名单校验：只允许 *.zzu.edu.cn（含裸域），
+// 避免被上游异常数据或中间人引导到校外域名发送 gid / 验证码。
+const ATTEST_HOST_SUFFIX = '.zzu.edu.cn';
+const ATTEST_HOST_EXACT = 'zzu.edu.cn';
+
+function isTrustedAttestHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  if (!host) return false;
+  return host === ATTEST_HOST_EXACT || host.slice(-ATTEST_HOST_SUFFIX.length) === ATTEST_HOST_SUFFIX;
+}
+
+// 与 request.js 对齐：底层 errMsg 只放 detail，用户只看到可读文案
+function networkError(err) {
+  const errMsg = (err && err.errMsg) || '';
+  let code = 'NETWORK_ERROR';
+  if (/timeout/i.test(errMsg)) code = 'NETWORK_TIMEOUT';
+  else if (/not in domain list|url not in domain|domain list/i.test(errMsg)) code = 'DOMAIN_NOT_CONFIGURED';
+  const error = new ApiError(code, getErrorMessage(code));
+  error.detail = errMsg;
+  return error;
+}
 
 // ---------- RSA (PKCS#1 v1.5) 纯 JS 实现 ----------
 
@@ -163,7 +184,62 @@ function utf8Encode(str) {
   return new Uint8Array(bytes);
 }
 
-function rsaEncryptPkcs1(plainStr, pem) {
+// PKCS#1 v1.5 的填充字节必须是不可预测的随机数。
+// 小程序端 wx.getRandomValues 是异步接口（基础库 2.15.0+，返回 ArrayBuffer），所以加密流程改为 async；
+// 取不到时（老基础库 / 单测环境）退回 Math.random —— 这是已知的安全妥协：
+// 密码仍经 HTTPS 传输，弱随机只影响填充字节的抗预测性，不改变密文结构。
+function fallbackRandomBytes(len) {
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) out[i] = Math.floor(Math.random() * 256);
+  return out;
+}
+
+function randomBytes(len) {
+  return new Promise((resolve) => {
+    const api = typeof wx !== 'undefined' && wx && wx.getRandomValues;
+    if (typeof api !== 'function') {
+      resolve(fallbackRandomBytes(len));
+      return;
+    }
+    try {
+      api.call(wx, {
+        length: len,
+        success(res) {
+          const raw = res && res.randomValues;
+          if (!raw) {
+            resolve(fallbackRandomBytes(len));
+            return;
+          }
+          const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+          resolve(bytes.length >= len ? bytes.slice(0, len) : fallbackRandomBytes(len));
+        },
+        fail() {
+          resolve(fallbackRandomBytes(len));
+        },
+      });
+    } catch (e) {
+      resolve(fallbackRandomBytes(len));
+    }
+  });
+}
+
+// PKCS#1 填充要求全为非零字节：多取一批再过滤；极端情况用兜底补齐，保证长度正确
+async function randomNonZeroBytes(len) {
+  const out = new Uint8Array(len);
+  let filled = 0;
+  let round = 0;
+  while (filled < len && round < 4) {
+    round++;
+    const batch = await randomBytes(Math.max(16, (len - filled) * 2));
+    for (let i = 0; i < batch.length && filled < len; i++) {
+      if (batch[i] !== 0) out[filled++] = batch[i];
+    }
+  }
+  while (filled < len) out[filled++] = Math.floor(Math.random() * 255) + 1;
+  return out;
+}
+
+async function rsaEncryptPkcs1(plainStr, pem) {
   const { n, e } = parseRsaPublicKey(pem);
   const k = n.length; // 模数字节长度
   const plainBytes = utf8Encode(plainStr);
@@ -173,13 +249,7 @@ function rsaEncryptPkcs1(plainStr, pem) {
   em[1] = 0x02;
   const psLen = k - 3 - plainBytes.length;
   if (psLen < 8) throw new ApiError('PARSE_ERROR', '待加密内容过长');
-  for (let i = 0; i < psLen; i++) {
-    let b;
-    do {
-      b = Math.floor(Math.random() * 255) + 1;
-    } while (b === 0);
-    em[2 + i] = b;
-  }
+  em.set(await randomNonZeroBytes(psLen), 2);
   em[2 + psLen] = 0x00;
   em.set(plainBytes, 2 + psLen + 1);
 
@@ -190,8 +260,8 @@ function rsaEncryptPkcs1(plainStr, pem) {
   return bytesToBase64(bigIntToBytes(c, k));
 }
 
-function encryptCredential(plain, pem) {
-  return '__RSA__' + rsaEncryptPkcs1(plain, pem);
+async function encryptCredential(plain, pem) {
+  return '__RSA__' + (await rsaEncryptPkcs1(plain, pem));
 }
 
 // ---------- CAS HTTP ----------
@@ -212,7 +282,7 @@ function casGet(path) {
         resolve(res.data);
       },
       fail(err) {
-        reject(new ApiError('NETWORK_TIMEOUT', '网络请求失败：' + ((err && err.errMsg) || '未知')));
+        reject(networkError(err));
       },
     });
   });
@@ -238,7 +308,7 @@ function casPostQuery(path, params) {
         resolve(res.data);
       },
       fail(err) {
-        reject(new ApiError('NETWORK_TIMEOUT', '网络请求失败：' + ((err && err.errMsg) || '未知')));
+        reject(networkError(err));
       },
     });
   });
@@ -264,7 +334,7 @@ function casGetQuery(path, params) {
         resolve(res.data);
       },
       fail(err) {
-        reject(new ApiError('NETWORK_TIMEOUT', '网络请求失败：' + ((err && err.errMsg) || '未知')));
+        reject(networkError(err));
       },
     });
   });
@@ -276,7 +346,20 @@ function checkCasOk(res) {
   }
 }
 
-// POST JSON 到任意 URL（MFA attest 接口可能在独立域名）
+// attest 地址只接受 zzu.edu.cn 域名；不合法时回退默认地址并提示
+function resolveAttestUrl(raw) {
+  const fallback = MFA_ATTEST_FALLBACK.replace(/\/+$/, '');
+  const text = String(raw || '').trim();
+  if (!text) return fallback;
+  // 不依赖 URL 构造器（小程序运行时未必有），只取 scheme://host 段
+  const matched = /^https?:\/\/([^/?#]+)/i.exec(text);
+  const host = matched ? matched[1].replace(/:\d+$/, '') : '';
+  if (host && isTrustedAttestHost(host)) return text.replace(/\/+$/, '');
+  wx.showToast({ title: '验证服务地址异常，已使用默认地址', icon: 'none' });
+  return fallback;
+}
+
+// POST JSON 到 attest 域名；调用前已由 resolveAttestUrl 做过白名单校验
 function postJson(url, body) {
   return new Promise((resolve, reject) => {
     wx.request({
@@ -296,7 +379,7 @@ function postJson(url, body) {
         resolve(res.data);
       },
       fail(err) {
-        reject(new ApiError('NETWORK_TIMEOUT', '网络请求失败：' + ((err && err.errMsg) || '未知')));
+        reject(networkError(err));
       },
     });
   });
@@ -365,17 +448,17 @@ async function mfaInit(state) {
   const res = await casGetQuery('/token/mfa/initByType/securephone', { state });
   checkCasOk(res);
   const d = (res && res.data) || {};
-  const attest = (d.attestServerUrl || MFA_ATTEST_FALLBACK).replace(/\/+$/, '');
+  const attest = resolveAttestUrl(d.attestServerUrl);
   return { gid: d.gid || '', attest };
 }
 
 async function mfaSend(gid, attest) {
-  const res = await postJson(`${attest}/api/guard/securephone/send`, { gid });
+  const res = await postJson(`${resolveAttestUrl(attest)}/api/guard/securephone/send`, { gid });
   checkCasOk(res);
 }
 
 async function mfaValid(gid, code, attest) {
-  const res = await postJson(`${attest}/api/guard/securephone/valid`, { gid, code });
+  const res = await postJson(`${resolveAttestUrl(attest)}/api/guard/securephone/valid`, { gid, code });
   checkCasOk(res);
   const d = (res && res.data) || {};
   // 上游约定：验证成功 status === 2
@@ -407,8 +490,8 @@ async function passwordLogin(encUser, encPass, deviceId, mfaState) {
 // 高内聚登录编排：确保 MFA 全程复用同一个 state
 async function login({ studentId, password, deviceId, onMfaCode }) {
   const pem = await getPublicKey();
-  const encUser = encryptCredential(studentId, pem);
-  const encPass = encryptCredential(password, pem);
+  const encUser = await encryptCredential(studentId, pem);
+  const encPass = await encryptCredential(password, pem);
 
   const detect = await mfaDetect(encUser, encPass, deviceId);
   if (detect.need) {
@@ -433,11 +516,16 @@ function trustDevice(userToken, deviceId, trust) {
       success(res) {
         const d = res.data || {};
         // 上游字段拼写为 ack n owleged（非 acknowledged）
-        if (res.statusCode === 200 && d.code === 0 && d.acknowleged === true) resolve(true);
-        else reject(new ApiError('TRUST_FAILED', '信任设置失败'));
+        if (res.statusCode === 200 && d.code === 0 && d.acknowleged === true) {
+          resolve(true);
+          return;
+        }
+        const error = new ApiError('TRUST_FAILED', getErrorMessage('TRUST_FAILED'));
+        error.detail = `HTTP ${res.statusCode} ${(d && (d.message || d.msg)) || ''}`.trim();
+        reject(error);
       },
-      fail() {
-        reject(new ApiError('TRUST_FAILED', '信任设置失败'));
+      fail(err) {
+        reject(networkError(err));
       },
     });
   });
@@ -454,11 +542,13 @@ function listAgents(userToken) {
         if (res.statusCode === 200 && (d.code === 0 || d.result === 0)) {
           resolve((d.data && d.data.items) || []);
         } else {
-          reject(new ApiError('UPSTREAM_HTTP_ERROR', '获取设备列表失败'));
+          const error = new ApiError('UPSTREAM_HTTP_ERROR', getErrorMessage('UPSTREAM_HTTP_ERROR'));
+          error.detail = `HTTP ${res.statusCode} ${(d && (d.message || d.msg)) || ''}`.trim();
+          reject(error);
         }
       },
       fail(err) {
-        reject(new ApiError('NETWORK_TIMEOUT', '网络请求失败：' + ((err && err.errMsg) || '未知')));
+        reject(networkError(err));
       },
     });
   });

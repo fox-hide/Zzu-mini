@@ -155,13 +155,16 @@ Page({
     // 下一节课
     let nextClass = null;
     for (const s of today) {
-      const endMin = dateUtil.minutesUntil(
-        (dateUtil.unitTime(s.endUnit) || {}).end
-      );
-      if (endMin == null || endMin > 0) {
-        const startMin = dateUtil.minutesUntil((dateUtil.unitTime(s.startUnit) || {}).start);
-        const startClock = dateUtil.unitStartLabel(s.startUnit);
-        const endClock = (dateUtil.unitTime(s.endUnit) || {}).end || '';
+      const startT = dateUtil.unitTime(s.startUnit);
+      const endT = dateUtil.unitTime(s.endUnit);
+      // 节次超出 1-12（上游脏数据）时算不出上下课时间，直接跳过；
+      // 否则 endMin 为 null 会被当成「还没下课」，已结束的课仍显示为下一节课
+      if (!startT || !endT) continue;
+      const endMin = dateUtil.minutesUntil(endT.end);
+      if (endMin != null && endMin > 0) {
+        const startMin = dateUtil.minutesUntil(startT.start);
+        const startClock = startT.start;
+        const endClock = endT.end;
         let status = '待上课';
         let state = 'soon';
         if (startMin !== null) {

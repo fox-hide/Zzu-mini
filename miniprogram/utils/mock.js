@@ -187,7 +187,8 @@ const MOCK_ENERGY = {
     acRoom: '101-42--84-4426',
     lightLabel: '北校区 · 北区4号楼 · 426房间',
     acLabel: '北校区 · 北区4号楼 · 4426房间',
-    updatedAt: '2026-12-02T10:00:00.000Z',
+    // 演示数据的时间戳跟随运行时，避免写死日期过期后界面显示「很久以前」
+    updatedAt: new Date().toISOString(),
   },
 };
 

@@ -27,3 +27,6 @@ Thumbs.db
 # IDE
 .idea/
 .vscode/
+
+# 本轮复查的过程记录（本地留档，不入库）
+.review-fixlog.md

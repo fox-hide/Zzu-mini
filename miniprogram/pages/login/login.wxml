@@ -42,6 +42,8 @@
       提交验证码
     </button>
 
+    <view wx:if="{{mfaNeeded}}" class="mfa-cancel" bindtap="onMfaCancel">取消，稍后重新登录</view>
+
     <view class="demo-entry" wx:if="{{!mfaNeeded}}" bindtap="enterDemo">演示模式（审核 / 预览）</view>
   </view>
 

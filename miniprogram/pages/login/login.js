@@ -80,22 +80,51 @@ Page({
   },
 
   waitForMfaCode() {
-    this.setData({ mfaNeeded: true, loading: false });
-    return new Promise((resolve) => {
+    this.setData({ mfaNeeded: true, loading: false, mfaCode: '' });
+    return new Promise((resolve, reject) => {
       this._mfaResolve = resolve;
+      this._mfaReject = reject;
     });
   },
 
+  // 结束 MFA 等待：无论提交还是取消都要清掉引用，避免页面卸载后仍挂着 Promise
+  settleMfa(err, code) {
+    const resolve = this._mfaResolve;
+    const reject = this._mfaReject;
+    this._mfaResolve = null;
+    this._mfaReject = null;
+    if (err) {
+      if (reject) reject(err);
+    } else if (resolve) {
+      resolve(code);
+    }
+  },
+
   async onMfaSubmit() {
+    if (!this._mfaResolve) {
+      // 没有待处理的验证码请求（例如已取消或页面已卸载），不要进入 loading 死状态
+      this.setData({ loading: false, mfaNeeded: false, error: '验证已结束，请重新登录' });
+      return;
+    }
     const code = this.data.mfaCode;
     if (!code) {
       this.setData({ error: '请输入验证码' });
       return;
     }
     this.setData({ loading: true, error: '', mfaNeeded: false });
-    if (this._mfaResolve) {
-      this._mfaResolve(code);
-      this._mfaResolve = null;
+    this.settleMfa(null, code);
+  },
+
+  // 放弃短信验证：reject 掉登录 Promise，回到可重新登录的状态
+  onMfaCancel() {
+    this.setData({ loading: false, mfaNeeded: false, mfaCode: '', error: '' });
+    this.settleMfa({ message: '已取消短信验证，可重新登录' });
+  },
+
+  onUnload() {
+    // 用户离开页面时兜底，否则 auth.login 会一直等这个 Promise
+    if (this._mfaResolve || this._mfaReject) {
+      this.settleMfa({ message: '登录已取消' });
     }
   },
 

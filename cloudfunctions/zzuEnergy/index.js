@@ -16,8 +16,20 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const ECARD = String(process.env.ECARD_BASE_URL || 'https://ecard.v.zzu.edu.cn').replace(/\/+$/, '');
 const ECARD_HOST = String(process.env.ECARD_HOST || '11');
 const ECARD_ORG = String(process.env.ECARD_ORG || '2');
-const TIMEOUT_MS = Math.max(3000, Number(process.env.REQUEST_TIMEOUT_MS || 8000));
+// 单次上游请求超时 4s（原 8s）；整次云函数调用软超时 15s（文档约定 20s，留 5s 余量）
+const TIMEOUT_MS = Math.max(1000, Number(process.env.REQUEST_TIMEOUT_MS || 4000));
+const SOFT_TIMEOUT_MS = Math.max(3000, Number(process.env.SOFT_TIMEOUT_MS || 15000));
 const MAX_TOKEN_LENGTH = 4096;
+// userToken 来自前端，做字符集校验：禁止空白与控制字符（token 实际是 JWT / base64 串），
+// 既挡住注入型输入，又不会误杀格式未知但合法的 token。
+const TOKEN_RE = /^[^\s\u0000-\u001f\u007f]+$/;
+// 响应体上限 1MB：上游异常时可能返回超大 HTML，防止云函数内存被撑爆
+const MAX_BODY_BYTES = 1024 * 1024;
+// accessToken / cookie 按 userToken 做实例内存缓存（5 分钟），
+// 省掉每次查询都走 host/open + getToken 两个来回；只存内存，不落库、不打日志。
+const AUTH_CACHE_TTL_MS = 5 * 60 * 1000;
+const AUTH_CACHE_MAX = 50;
+const authCache = new Map();
 // 学校一卡通：空调用电是照明用电的下一级表位，房间号 +4000
 // 例：照明 101-42--83-425 -> 空调 101-42--84-4425
 const AC_ROOM_OFFSET = Number(process.env.AC_ROOM_OFFSET || 4000);
@@ -144,7 +156,16 @@ function httpRequest(url, options) {
   return new Promise((resolve, reject) => {
     const req = https.request(url, { method, headers }, (res) => {
       const chunks = [];
-      res.on('data', (chunk) => chunks.push(chunk));
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > MAX_BODY_BYTES) {
+          // 超限直接掐断，避免把超大响应读进内存
+          req.destroy(new Error('RESPONSE_TOO_LARGE'));
+          return;
+        }
+        chunks.push(chunk);
+      });
       res.on('end', () => {
         resolve({
           status: res.statusCode,
@@ -169,8 +190,28 @@ function parseTid(location) {
   }
 }
 
+// 按 userToken 缓存的 accessToken / cookie（实例内存，5 分钟）
+function readAuthCache(userToken) {
+  const hit = authCache.get(userToken);
+  if (!hit) return null;
+  if (Date.now() - hit.at >= AUTH_CACHE_TTL_MS) {
+    authCache.delete(userToken);
+    return null;
+  }
+  return hit.value;
+}
+
+function writeAuthCache(userToken, value) {
+  if (authCache.size >= AUTH_CACHE_MAX) {
+    // 简单的容量控制：淘汰最早写入的一条（Map 保序）
+    const oldest = authCache.keys().next();
+    if (!oldest.done) authCache.delete(oldest.value);
+  }
+  authCache.set(userToken, { at: Date.now(), value });
+}
+
 // 1) host/open 拿 tid + cookie；2) getToken 换 accessToken
-async function getAccessToken(userToken) {
+async function fetchAccessToken(userToken) {
   const openUrl =
     ECARD + PATHS.open +
     '?host=' + encodeURIComponent(ECARD_HOST) +
@@ -183,7 +224,6 @@ async function getAccessToken(userToken) {
   if (!location) throw new Error('NO_LOCATION');
   const tid = parseTid(location);
   if (!tid) throw new Error('NO_TID');
-
   const tokenRes = await httpRequest(ECARD + PATHS.token, {
     method: 'POST',
     headers: cookie ? { Cookie: cookie } : {},
@@ -197,6 +237,15 @@ async function getAccessToken(userToken) {
 
   cookie = mergeCookies(cookie, cookiesFromSetCookie(tokenRes.headers['set-cookie']));
   return { accessToken, cookie };
+}
+
+// 带实例内缓存的取 token：同一 userToken 5 分钟内复用 accessToken / cookie
+async function getAccessToken(userToken) {
+  const cached = readAuthCache(userToken);
+  if (cached) return cached;
+  const value = await fetchAccessToken(userToken);
+  writeAuthCache(userToken, value);
+  return value;
 }
 
 async function queryLocations(accessToken, cookie, utilityType, locationType, parent) {
@@ -286,13 +335,13 @@ function compactMeter(meter) {
   };
 }
 
-exports.main = async (event) => {
+async function handleRequest(event) {
   const payload = event || {};
   const userToken = String(payload.userToken || '').trim();
   const lightRoom = String(payload.lightRoom || '').trim();
   const acRoom = String(payload.acRoom || '').trim();
 
-  if (!userToken || userToken.length > MAX_TOKEN_LENGTH) {
+  if (!userToken || userToken.length > MAX_TOKEN_LENGTH || !TOKEN_RE.test(userToken)) {
     return fail('INVALID_TOKEN', '登录态无效，请重新登录');
   }
 
@@ -376,6 +425,27 @@ exports.main = async (event) => {
         updatedAt: new Date().toISOString(),
       },
     };
+  } catch (e) {
+    // 上游报错时丢掉该 token 的缓存，下次调用重新走 host/open，避免缓存的失效 accessToken 拖 5 分钟
+    authCache.delete(userToken);
+    return fail('UPSTREAM_ERROR', '电费查询失败，请稍后重试');
+  }
+}
+
+// 全局软超时：上游最坏路径（open + getToken + account + 空调 account + config）
+// 串起来可能超过云函数 20s 上限，这里用 Promise.race 在 15s 主动返回可读错误，
+// 避免前端拿到 -504003 之类不可解释的超时。
+function softTimeout(ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fail('TIMEOUT', '电费查询超时，请稍后重试')), ms);
+    // 云函数进程不常驻，timer 不 unref 也不会阻止返回；这里只是避免句柄悬挂
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  });
+}
+
+exports.main = async (event) => {
+  try {
+    return await Promise.race([handleRequest(event), softTimeout(SOFT_TIMEOUT_MS)]);
   } catch (e) {
     return fail('UPSTREAM_ERROR', '电费查询失败，请稍后重试');
   }

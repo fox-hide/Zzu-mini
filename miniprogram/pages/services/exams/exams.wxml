@@ -2,13 +2,15 @@
 
 <view class="topbar-note" wx:if="{{updatedText}}">更新于 {{updatedText}}</view>
 
+<view class="banner" wx:if="{{error}}">{{error}}</view>
+
 <view class="card">
   <view class="title">待考安排</view>
   <view wx:if="{{exams.length === 0}}" class="empty-state">
     <view class="empty-icon">📝</view>
     <view>暂无待考安排</view>
   </view>
-  <view wx:for="{{exams}}" wx:key="index" class="exam-item">
+  <view wx:for="{{exams}}" wx:key="id" class="exam-item">
     <view class="flex1">
       <view class="exam-name">{{item.courseNameZh}}</view>
       <view class="muted exam-meta">{{item.examDate || item.date}} {{item.startTime}}-{{item.endTime}}</view>

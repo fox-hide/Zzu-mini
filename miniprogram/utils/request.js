@@ -12,9 +12,13 @@ const DOMAINS = {
 };
 
 let userToken = null;
+// 登录过期只处理一次：并发请求同时返回 401 时，只清一次登录态、只跳一次登录页。
+// 登录成功（setUserToken 传入新 token）后复位，下次过期仍能正常触发。
+let authExpiredNotified = false;
 
 function setUserToken(token) {
   userToken = token || null;
+  if (userToken) authExpiredNotified = false;
 }
 
 function getUserToken() {
@@ -68,11 +72,15 @@ function request(options) {
         try {
           if (res.statusCode === 401 || res.statusCode === 403) {
             setUserToken(null);
-            // 通知 app 清掉持久化登录态，并引导重新登录（学号会预填）
-            try {
-              const app = getApp();
-              if (app && app.handleAuthExpired) app.handleAuthExpired();
-            } catch (e) {}
+            // 并发 401：只让第一个请求触发清理与跳转，其余仅各自 reject
+            if (!authExpiredNotified) {
+              authExpiredNotified = true;
+              // 通知 app 清掉持久化登录态，并引导重新登录（学号会预填）
+              try {
+                const app = getApp();
+                if (app && app.handleAuthExpired) app.handleAuthExpired();
+              } catch (e) {}
+            }
             reject(new ApiError('TOKEN_EXPIRED', getErrorMessage('TOKEN_EXPIRED'), res.statusCode));
             return;
           }

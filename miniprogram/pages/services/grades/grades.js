@@ -13,6 +13,14 @@ function toNumber(value) {
   return isFinite(number) ? number : null;
 }
 
+// 等价于 Promise.allSettled 的单条包装（小程序老版本不一定有 allSettled）
+function settle(promise) {
+  return promise.then(
+    (value) => ({ ok: true, value }),
+    (error) => ({ ok: false, error }),
+  );
+}
+
 function formatNumber(value, digits) {
   if (value === null || value === undefined || !isFinite(Number(value))) return '—';
   const rounded = Math.round(Number(value) * Math.pow(10, digits || 0)) / Math.pow(10, digits || 0);
@@ -67,8 +75,9 @@ function gradeTone(grade) {
   if (/优秀/.test(text)) return 'excellent';
   if (/良好/.test(text)) return 'good';
   if (/中等/.test(text)) return 'mid';
+  // 「不及格」「未通过」必须先判：否则会被 /及格|通过/ 先命中，挂科显示成通过色
+  if (/不及格|未通过|未及格|fail/i.test(text)) return 'fail';
   if (/及格|通过/.test(text)) return 'pass';
-  if (/不及格|未通过|fail/i.test(text)) return 'fail';
   return 'plain';
 }
 
@@ -194,21 +203,31 @@ Page({
   async refresh() {
     if (!request.isMockEnabled() && !app.requireLogin()) return;
     this.setData({ loading: true, error: '' });
-    try {
-      const [grades, gpa] = await Promise.all([snapshot.fetchGrades(), snapshot.fetchGpa()]);
-      const built = buildGroups(grades, this._termName);
-      this.setData({
-        groups: built.groups,
-        totalCourses: built.courses.length,
-        totalCreditsText: formatNumber(totalCreditsOf(built.courses), 1),
-        gpa: gpa.gpa,
-        rank: gpa.rank,
-        total: gpa.total,
-        updatedText: '刚刚',
-        loading: false,
-      });
-    } catch (e) {
-      this.setData({ error: '成绩更新失败，显示上次快照', loading: false });
+    // 成绩与 GPA 各自成败：一个失败不要连带另一个也不更新
+    const [gradesRes, gpaRes] = await Promise.all([
+      settle(snapshot.fetchGrades()),
+      settle(snapshot.fetchGpa()),
+    ]);
+    const patch = { loading: false };
+    let failed = false;
+    if (gradesRes.ok) {
+      const built = buildGroups(gradesRes.value, this._termName);
+      patch.groups = built.groups;
+      patch.totalCourses = built.courses.length;
+      patch.totalCreditsText = formatNumber(totalCreditsOf(built.courses), 1);
+      patch.updatedText = '刚刚';
+    } else {
+      failed = true;
     }
+    if (gpaRes.ok) {
+      const gpa = gpaRes.value || {};
+      patch.gpa = gpa.gpa;
+      patch.rank = gpa.rank;
+      patch.total = gpa.total;
+    } else {
+      failed = true;
+    }
+    if (failed) patch.error = '部分成绩数据更新失败，显示上次快照';
+    this.setData(patch);
   },
 });

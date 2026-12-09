@@ -13,8 +13,15 @@ Page({
 
   onShow() {
     this.renderCache();
-    // 演示模式：直接拉示例余额
-    if (request.isMockEnabled() && !this._autoTried) {
+    // 换账号或重新登录后 token 会变，重置一次性自动刷新标记
+    const token = request.getUserToken();
+    if (token !== this._autoToken) {
+      this._autoToken = token;
+      this._autoTried = false;
+    }
+    // 演示模式直接拉示例余额；真实模式首次进入也自动刷一次，
+    // 否则从没进过电费页的用户余额永远是「暂无数据」
+    if (!this._autoTried && (request.isMockEnabled() || token)) {
       this._autoTried = true;
       this.onRefresh();
     }

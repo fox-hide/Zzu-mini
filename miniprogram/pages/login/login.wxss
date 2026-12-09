@@ -91,6 +91,14 @@
   margin-top: 16rpx;
 }
 
+.mfa-cancel {
+  margin-top: 20rpx;
+  padding: 12rpx 0;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 24rpx;
+}
+
 .demo-entry {
   margin-top: 28rpx;
   padding: 16rpx 0;

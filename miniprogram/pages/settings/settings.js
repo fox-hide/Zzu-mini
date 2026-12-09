@@ -129,24 +129,56 @@ Page({
   },
 
   onResetDevice() {
+    const token = request.getUserToken();
     wx.showModal({
       title: '重置设备标识',
-      content: '重置后将生成新的设备 ID，重新登录会再次触发短信验证。是否继续？',
+      content: token && !demo.isDemoMode()
+        ? '重置会先在本机撤销当前设备的「可信设备」授权，再生成新的设备 ID，重新登录会再次触发短信验证。是否继续？'
+        : '重置后将生成新的设备 ID，重新登录会再次触发短信验证。是否继续？',
       success: (res) => {
-        if (res.confirm) {
-          cache.removeCache('deviceId');
-          app.globalData.deviceId = app.ensureDeviceId();
-          this.setData({ deviceLast4: app.getDeviceId().slice(-4) });
-          wx.showToast({ title: '已重置设备标识', icon: 'success' });
-        }
+        if (res.confirm) this.resetDevice(token);
       },
     });
+  },
+
+  // 重置设备标识：先撤销上游对旧设备的信任，再换本地 ID。
+  // 撤销失败不阻断重置（本地 ID 必须能换掉），但要明确告诉用户上游还留着旧设备的信任记录。
+  async resetDevice(token) {
+    const oldDeviceId = app.getDeviceId();
+    let revokeError = null;
+    if (token && !demo.isDemoMode()) {
+      try {
+        await auth.trustDevice(token, oldDeviceId, false);
+      } catch (e) {
+        revokeError = e;
+      }
+    }
+    // 设备 ID 存的是 cache 前缀 key，不是业务缓存，clearDataCache 不会碰它
+    cache.removeCache('deviceId');
+    app.globalData.deviceId = '';
+    const newId = await app.initDeviceIdAsync();
+    this.setData({ deviceLast4: newId.slice(-4), trustStatus: false });
+    if (revokeError) {
+      wx.showModal({
+        title: '设备标识已重置',
+        content: '新设备 ID 已生成，但旧设备的「可信设备」授权没能撤销（' + ((revokeError && revokeError.message) || '网络异常') + '）。如担心旧设备仍被信任，可在学校统一身份认证的「登录设备管理」里手动移除。',
+        showCancel: false,
+      });
+      return;
+    }
+    wx.showToast({ title: token && !demo.isDemoMode() ? '已撤销信任并重置' : '已重置设备标识', icon: 'success' });
   },
 
   onLogout() {
     app.logout();
     this.setData({ loggedIn: false, trustStatus: null });
     wx.showToast({ title: '已退出登录', icon: 'success' });
-    setTimeout(() => wx.switchTab({ url: '/pages/home/home' }), 600);
+    // 直接回登录页：switchTab 到首页会触发 onShow → requireLogin → goLogin，中间会闪一下
+    setTimeout(() => {
+      wx.reLaunch({
+        url: '/pages/login/login',
+        fail: () => wx.switchTab({ url: '/pages/home/home' }),
+      });
+    }, 600);
   },
 });

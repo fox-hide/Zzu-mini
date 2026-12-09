@@ -2,7 +2,19 @@
 const cache = require('../utils/cache');
 const request = require('../utils/request');
 const dateUtil = require('../utils/date');
+const { ApiError } = require('../utils/errors');
 const { isMockEnabled, MOCK_ENERGY, MOCK_TASKS } = require('../utils/mock');
+
+// 云函数调用失败的提示：按错误类型区分「未部署 / 超时 / 网络」，原始 errMsg 只进 detail
+function cloudCallErrorMessage(errMsg) {
+  const text = String(errMsg || '');
+  if (/timeout|timed out|超时/i.test(text)) return '电费查询超时，请稍后重试';
+  if (/not found|not exist|env|function.*not|未部署|-501000|FUNCTION_NOT_FOUND/i.test(text)) {
+    return '云函数 zzuEnergy 未部署或环境未配置，请检查云开发设置';
+  }
+  if (/network|fail|离线|断网/i.test(text)) return '网络连接失败，请检查网络后重试';
+  return '电费查询失败，请确认已部署 zzuEnergy 并配置云开发环境';
+}
 
 const JWXT = request.DOMAINS.jwxt;
 const INFO = request.DOMAINS.info;
@@ -69,8 +81,11 @@ async function loadTermWithWeek() {
     const cached = readSnapshot('term');
     term = cached ? cached.data : null;
   }
+  // 拉不到学期、也没有历史快照时返回 null：调用方据此提示「未获取到学期信息」，
+  // 否则会写进一个只有 currentWeek 的空快照，页面以为有数据而静默显示空课表
+  if (!term || term.id == null) return null;
   const week = await fetchWeek(term);
-  const merged = Object.assign({}, term || {}, { currentWeek: week });
+  const merged = Object.assign({}, term, { currentWeek: week });
   writeSnapshot('term', merged, TTL.term);
   return merged;
 }
@@ -145,11 +160,18 @@ async function fetchEnergy(userToken, lightRoom, acRoom) {
       data: { userToken, lightRoom: lightRoom || '', acRoom: acRoom || '' },
     });
   } catch (e) {
-    throw new Error('云函数调用失败：请确认已部署 zzuEnergy 并配置云开发环境');
+    // 保留底层 errCode/errMsg：调用失败常见于「未部署 / 环境不对 / 超时 / 断网」，提示要分开
+    const errMsg = (e && (e.errMsg || e.message)) || '';
+    const errCode = (e && e.errCode) || 0;
+    const error = new ApiError('CLOUD_FUNCTION_ERROR', cloudCallErrorMessage(errMsg));
+    error.detail = { stage: 'callFunction', errCode, errMsg };
+    throw error;
   }
   const result = res && res.result;
   if (!result) {
-    throw new Error('云函数返回为空，请检查 zzuEnergy 是否部署成功');
+    const error = new ApiError('CLOUD_FUNCTION_ERROR', '云函数返回为空，请检查 zzuEnergy 是否部署成功');
+    error.detail = { stage: 'emptyResult' };
+    throw error;
   }
   if (result.code !== 'OK') {
     if (result.code === 'INVALID_TOKEN') {
@@ -158,19 +180,33 @@ async function fetchEnergy(userToken, lightRoom, acRoom) {
         if (app && app.handleAuthExpired) app.handleAuthExpired();
       } catch (e) {}
     }
-    throw new Error(result.message || '电费查询失败');
+    const error = new ApiError('CLOUD_FUNCTION_ERROR', result.message || '电费查询失败');
+    error.detail = { stage: 'business', code: result.code };
+    throw error;
   }
   const data = result.data || {};
   if (!data.energy || !data.energy.light) {
-    throw new Error('云函数返回数据不完整，请检查部署版本');
+    const error = new ApiError('CLOUD_FUNCTION_ERROR', '云函数返回数据不完整，请检查部署版本');
+    error.detail = { stage: 'payload' };
+    throw error;
   }
   writeSnapshot('energy', data, TTL.energy);
   return data;
 }
 
+// 给考试记录补稳定 id（wx:key 用）：同课程+同日期+同开始时间视为同一条
+function normalizeExams(list) {
+  return (list || []).map((item, index) => {
+    const exam = item || {};
+    const key = [exam.courseNameZh || exam.courseNameEn || '', exam.examDate || exam.date || '', exam.startTime || '']
+      .join('|');
+    return Object.assign({}, exam, { id: exam.id || (key.replace(/\|/g, '_') || 'exam-' + index) });
+  });
+}
+
 async function fetchExams() {
   const data = await request.get(`${JWXT}/eams-micro-server/api/v1/exam/student/exam`);
-  const list = data || [];
+  const list = normalizeExams(data || []);
   writeSnapshot('exams', list, TTL.exams);
   return list;
 }
@@ -213,19 +249,22 @@ function getRooms() {
 
 function saveRooms(rooms) {
   if (isMockEnabled()) return;
-  cache.writeCache('rooms', rooms, Infinity);
+  // 房间绑定永久保留（Infinity 落盘会变 null，必须用 cache.TTL_FOREVER）
+  cache.writeCache('rooms', rooms, cache.TTL_FOREVER);
 }
 
 // 本地任务 zzu:v1:tasks
 function getTasks() {
-  if (isMockEnabled()) return MOCK_TASKS;
+  // 演示模式返回副本：调用方会 unshift / 改 done，直接给 MOCK_TASKS 会永久污染模块常量
+  if (isMockEnabled()) return MOCK_TASKS.map((t) => Object.assign({}, t));
   const r = cache.readCache('tasks');
   return r && Array.isArray(r.data) ? r.data : [];
 }
 
 function saveTasks(tasks) {
   if (isMockEnabled()) return;
-  cache.writeCache('tasks', tasks, Infinity);
+  // 本地任务永久保留，同上
+  cache.writeCache('tasks', tasks, cache.TTL_FOREVER);
 }
 
 module.exports = {
@@ -238,6 +277,7 @@ module.exports = {
   parseTimetable,
   fetchEnergy,
   fetchExams,
+  normalizeExams,
   fetchGrades,
   fetchGpa,
   fetchUserInfo,
