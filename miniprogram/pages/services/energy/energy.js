@@ -3,13 +3,14 @@ const request = require('../../../utils/request');
 const snapshot = require('../../../store/snapshot');
 const dateUtil = require('../../../utils/date');
 
+// 演示用选房器：全部是虚构的校区 / 楼栋 / 房间，避免示例数据里出现真实宿舍号
 const MOCK_AREAS = [
-  { id: '101', name: '北校区' },
-  { id: '99', name: '主校区' },
+  { id: '999', name: '演示校区' },
+  { id: '998', name: '示例校区' },
 ];
 const MOCK_BUILDINGS = [
-  { id: '42', name: '北区4号楼' },
-  { id: '43', name: '北区5号楼AB区' },
+  { id: '99', name: '演示楼栋' },
+  { id: '98', name: '示例楼栋' },
 ];
 const MOCK_LEVELS = [
   { id: '83', name: '照明用电' },
@@ -73,8 +74,8 @@ function mockLocations(locationType, parents) {
   return {
     locationType,
     locationList: [{
-      id: isAc ? '101-42--84-4426' : '101-42--83-426',
-      name: isAc ? '4426房间' : '426房间',
+      id: isAc ? '999-99--84-4101' : '999-99--83-101',
+      name: isAc ? '4101房间' : '101房间',
     }],
     nextLocationType: '',
     end: true,

@@ -232,37 +232,68 @@ async function fetchUserInfo() {
   return data || {};
 }
 
-// 房间绑定（照明/空调表计）
-function getRooms() {
-  // 演示模式不读取/覆盖真实房间号
-  if (isMockEnabled()) {
-    return {
+// 演示模式的房间绑定同样只在内存里：可以试「更换房间」，但永不覆盖真实绑定
+let demoRooms = null;
+
+function mockRooms() {
+  if (!demoRooms) {
+    demoRooms = {
       lightRoom: MOCK_ENERGY.data.lightRoom,
       acRoom: MOCK_ENERGY.data.acRoom,
       lightLabel: MOCK_ENERGY.data.lightLabel,
       acLabel: MOCK_ENERGY.data.acLabel,
     };
   }
+  return Object.assign({}, demoRooms);
+}
+
+// 房间绑定（照明/空调表计）
+function getRooms() {
+  // 演示模式不读取/覆盖真实房间号
+  if (isMockEnabled()) return mockRooms();
+  dropDemoStateIfNeeded();
   const r = cache.readCache('rooms');
   return (r && r.data) || { lightRoom: '', acRoom: '' };
 }
 
 function saveRooms(rooms) {
-  if (isMockEnabled()) return;
+  if (isMockEnabled()) {
+    demoRooms = Object.assign(mockRooms(), rooms || {});
+    return;
+  }
+  dropDemoStateIfNeeded();
   // 房间绑定永久保留（Infinity 落盘会变 null，必须用 cache.TTL_FOREVER）
   cache.writeCache('rooms', rooms, cache.TTL_FOREVER);
 }
 
+// 演示模式的任务只在内存里存活：审核员能真的新增/勾选/删除，但永不落盘、也不碰真实任务。
+let demoTasks = null;
+
+// 退出演示后清掉内存态，避免下次进演示还看到上次的编辑结果
+function dropDemoStateIfNeeded() {
+  if (isMockEnabled()) return;
+  demoTasks = null;
+  demoRooms = null;
+}
+
 // 本地任务 zzu:v1:tasks
 function getTasks() {
-  // 演示模式返回副本：调用方会 unshift / 改 done，直接给 MOCK_TASKS 会永久污染模块常量
-  if (isMockEnabled()) return MOCK_TASKS.map((t) => Object.assign({}, t));
+  if (isMockEnabled()) {
+    // 每次都返回副本：调用方会 unshift / 改 done，直接给内部数组会污染模块状态
+    if (!demoTasks) demoTasks = MOCK_TASKS.map((t) => Object.assign({}, t));
+    return demoTasks.map((t) => Object.assign({}, t));
+  }
+  dropDemoStateIfNeeded();
   const r = cache.readCache('tasks');
   return r && Array.isArray(r.data) ? r.data : [];
 }
 
 function saveTasks(tasks) {
-  if (isMockEnabled()) return;
+  if (isMockEnabled()) {
+    demoTasks = (tasks || []).map((t) => Object.assign({}, t));
+    return;
+  }
+  dropDemoStateIfNeeded();
   // 本地任务永久保留，同上
   cache.writeCache('tasks', tasks, cache.TTL_FOREVER);
 }
