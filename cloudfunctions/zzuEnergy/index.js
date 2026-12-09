@@ -325,7 +325,7 @@ exports.main = async (event) => {
       }
     }
     if (!lightTarget) {
-      return fail('NO_ROOM', '未获取到宿舍房间号，请手动填写');
+      return fail('NO_ROOM', '未获取到宿舍房间号，请在电费页点「选择房间」绑定');
     }
 
     const light = await queryAccount(auth.accessToken, lightTarget, auth.cookie, locationInfo);

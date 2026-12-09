@@ -1,3 +1,4 @@
+const app = getApp();
 const request = require('../../../utils/request');
 const snapshot = require('../../../store/snapshot');
 const dateUtil = require('../../../utils/date');
@@ -33,10 +34,7 @@ Page({
 
   // 卡余额与电费共用 zzuEnergy 云函数；这里允许直接刷新，不必先去电费页
   async onRefresh() {
-    if (!request.getUserToken() && !request.isMockEnabled()) {
-      wx.navigateTo({ url: '/pages/login/login' });
-      return;
-    }
+    if (!request.isMockEnabled() && !app.requireLogin()) return;
     this.setData({ loading: true, error: '' });
     const rooms = snapshot.getRooms();
     try {
@@ -44,7 +42,8 @@ Page({
       const resolvedLight = (data && data.lightRoom) || rooms.lightRoom;
       const resolvedAc = data && typeof data.acRoom === 'string' ? data.acRoom : rooms.acRoom;
       if (resolvedLight && (resolvedLight !== rooms.lightRoom || resolvedAc !== rooms.acRoom)) {
-        snapshot.saveRooms({ lightRoom: resolvedLight, acRoom: resolvedAc });
+        // 合并写入，避免把房间名称等字段覆盖掉
+        snapshot.saveRooms(Object.assign({}, rooms, { lightRoom: resolvedLight, acRoom: resolvedAc }));
       }
       this.setData({
         balance: data.card ? data.card.balance : null,

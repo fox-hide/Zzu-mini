@@ -83,8 +83,11 @@ async function fetchTimetable(termId, week) {
 }
 
 // 解析本周课表：按 weekIndex === currentWeek 过滤，同课程同时段多教室合并 rooms[]
-function parseTimetable(raw, week) {
+function parseTimetable(raw, week, startDate) {
   const sessions = [];
+  // 可选：由学期第一周周一推算每节课所在日期（首页「下一节课」跨天提示要用）
+  const monday = startDate ? dateUtil.getMonday(startDate) : null;
+  if (monday) monday.setDate(monday.getDate() + (Number(week) - 1) * 7);
   const seen = new Map();
   for (const cls of raw || []) {
     const course = cls.course || {};
@@ -114,7 +117,7 @@ function parseTimetable(raw, week) {
         startUnit,
         endUnit,
         span: endUnit - startUnit + 1,
-        date: s.date || '',
+        date: s.date || (monday ? dateUtil.formatDate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + weekday - 1)) : ''),
       };
       sessions.push(session);
       seen.set(key, session);
@@ -197,7 +200,12 @@ async function fetchUserInfo() {
 function getRooms() {
   // 演示模式不读取/覆盖真实房间号
   if (isMockEnabled()) {
-    return { lightRoom: 'DEMO-LIGHT', acRoom: 'DEMO-AC' };
+    return {
+      lightRoom: MOCK_ENERGY.data.lightRoom,
+      acRoom: MOCK_ENERGY.data.acRoom,
+      lightLabel: MOCK_ENERGY.data.lightLabel,
+      acLabel: MOCK_ENERGY.data.acLabel,
+    };
   }
   const r = cache.readCache('rooms');
   return (r && r.data) || { lightRoom: '', acRoom: '' };

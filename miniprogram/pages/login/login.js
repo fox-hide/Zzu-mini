@@ -62,17 +62,20 @@ Page({
       return;
     }
     this.setData({ loading: true, error: '', mfaNeeded: false });
+    const inputPassword = password;
+    // 密码只在本次登录流程的内存里使用，不留在页面数据中
+    this.setData({ password: '' });
     try {
       const tokens = await auth.login({
         studentId,
-        password,
+        password: inputPassword,
         deviceId: app.getDeviceId(),
         onMfaCode: () => this.waitForMfaCode(),
       });
       await this.finishLogin(tokens, trust, studentId);
     } catch (e) {
-      const code = e && e.code ? ' [' + e.code + ']' : '';
-      this.setData({ loading: false, error: ((e && e.message) || '登录失败') + code });
+      // 不把内部错误码（如 UPSTREAM_HTTP_ERROR）直接展示给用户
+      this.setData({ loading: false, password: '', error: (e && e.message) || '登录失败' });
     }
   },
 

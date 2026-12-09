@@ -157,10 +157,7 @@ Page({
   async onRefresh() {
     const light = (this.data.lightRoom || '').trim();
     const ac = (this.data.acRoom || '').trim();
-    if (!request.getUserToken() && !request.isMockEnabled()) {
-      wx.navigateTo({ url: '/pages/login/login' });
-      return;
-    }
+    if (!request.isMockEnabled() && !app.requireLogin()) return;
     this.setData({ loading: true, error: '' });
     try {
       const data = await snapshot.fetchEnergy(request.getUserToken(), light, ac);
@@ -199,10 +196,7 @@ Page({
   },
 
   openRoomPicker(e) {
-    if (!request.getUserToken() && !request.isMockEnabled()) {
-      wx.navigateTo({ url: '/pages/login/login' });
-      return;
-    }
+    if (!request.isMockEnabled() && !app.requireLogin()) return;
     const forType = e.currentTarget.dataset.for === 'ac' ? 'ac' : 'light';
     const picker = emptyPicker();
     picker.show = true;

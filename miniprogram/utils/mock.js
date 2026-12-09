@@ -4,6 +4,7 @@
 const USE_MOCK_FALLBACK = false;
 
 const { isDemoMode } = require('./demo');
+const dateUtil = require('./date');
 
 function isMockEnabled() {
   return USE_MOCK_FALLBACK || isDemoMode();
@@ -16,6 +17,8 @@ const MOCK_TERM = {
   endDate: '2027-01-17',
 };
 
+// 示例课表跟随真实日期：始终落在当前教学周，避免写死的示例日期过期后演示模式「无课」
+const MOCK_WEEK = Math.min(20, Math.max(1, dateUtil.computeWeekIndex(MOCK_TERM.startDate, new Date()) || 1));
 const MOCK_USER = {
   identity: 'STUDENT',
   user: { nameZh: '演示同学', nameEn: 'Demo' },
@@ -133,7 +136,7 @@ const MOCK_GPA = { gpa: '3.62', rank: 42, total: 180, flag: true };
 const MOCK_EXAMS = [
   {
     courseNameZh: '数据结构',
-    examDate: '2026-12-20',
+    examDate: dateUtil.formatDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 11)),
     startTime: '09:00',
     endTime: '11:00',
     place: '北4-201',
@@ -179,16 +182,30 @@ const MOCK_ENERGY = {
       light: { quantity: 47.97, price: 0.57, status: '正常' },
       ac: { quantity: 13.98, price: 0.57, status: '正常' },
     },
-    card: { balance: 0.0 },
+    card: { balance: 36.5 },
+    lightRoom: '101-42--83-426',
+    acRoom: '101-42--84-4426',
+    lightLabel: '北校区 · 北区4号楼 · 426房间',
+    acLabel: '北校区 · 北区4号楼 · 4426房间',
     updatedAt: '2026-12-02T10:00:00.000Z',
   },
 };
 
 // 依据 URL 片段返回符合真实字段结构的完整响应体（即 wx.request 的 res.data）
+(function alignMockTimetable() {
+  const monday = dateUtil.getMonday(MOCK_TERM.startDate);
+  monday.setDate(monday.getDate() + (MOCK_WEEK - 1) * 7);
+  const day0 = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate());
+  MOCK_TIMETABLE.forEach((cls) => (cls.schedules || []).forEach((s) => {
+    s.weekIndex = MOCK_WEEK;
+    s.date = dateUtil.formatDate(new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + Number(s.weekday) - 1));
+  }));
+})();
+
 function getMockFor(url, method) {
   if (!isMockEnabled()) return null;
   if (url.includes('current-semester')) return { result: 0, data: MOCK_TERM };
-  if (url.includes('getWeekOfTeaching')) return { result: 0, data: { data: { date: [13] } } };
+  if (url.includes('getWeekOfTeaching')) return { result: 0, data: { data: { date: [MOCK_WEEK] } } };
   if (url.includes('course-table')) return { result: 0, data: MOCK_TIMETABLE };
   if (url.includes('grade/student/grades')) return { result: 0, data: MOCK_GRADES };
   if (url.includes('gpa-rank')) return { result: 0, data: MOCK_GPA };

@@ -192,10 +192,7 @@ Page({
   },
 
   async refresh() {
-    if (!request.getUserToken() && !request.isMockEnabled()) {
-      wx.navigateTo({ url: '/pages/login/login' });
-      return;
-    }
+    if (!request.isMockEnabled() && !app.requireLogin()) return;
     this.setData({ loading: true, error: '' });
     try {
       const [grades, gpa] = await Promise.all([snapshot.fetchGrades(), snapshot.fetchGpa()]);

@@ -41,4 +41,19 @@ function clearAllCache() {
   } catch (e) {}
 }
 
-module.exports = { writeCache, readCache, removeCache, clearAllCache, PREFIX };
+// 仅清业务快照（课表/成绩/考试/电费/目录），保留登录态、房间绑定与本地任务
+// 「我的 → 清除数据缓存」用这个；退出登录才用 clearAllCache 全清
+function clearDataCache() {
+  const keep = ['zzu:v1:deviceId', 'zzu:v1:scheduleTheme', 'zzu:v1:rooms', 'zzu:v1:tasks'];
+  try {
+    const info = wx.getStorageInfoSync();
+    (info.keys || []).forEach((k) => {
+      if (k.indexOf(PREFIX) !== 0) return;
+      if (keep.indexOf(k) >= 0) return;
+      if (k.indexOf('zzu:v1:auth:') === 0) return;
+      wx.removeStorageSync(k);
+    });
+  } catch (e) {}
+}
+
+module.exports = { writeCache, readCache, removeCache, clearAllCache, clearDataCache, PREFIX };

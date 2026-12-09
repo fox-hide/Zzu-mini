@@ -79,7 +79,9 @@ Page({
 
       const currentWeek = Number(term.currentWeek) || 1;
       const maxWeek = this.maxWeekOf(term);
-      const keepWeek = force ? (this.data.viewWeek || currentWeek) : currentWeek;
+      // 同一学期内从别的页面回来时，保留用户正在看的那一周；学期变化才回到本周
+      const sameTerm = !!(term && this._term && this._term.id != null && this._term.id === term.id && term.id != null);
+      const keepWeek = (force || sameTerm) ? (this.data.viewWeek || currentWeek) : currentWeek;
       const viewWeek = Math.min(Math.max(keepWeek, 1), maxWeek);
 
       this._term = term;
@@ -167,7 +169,7 @@ Page({
     const cached = snapshot.readSnapshot(key);
 
     if (cached) {
-      this.renderWeek(snapshot.parseTimetable(cached.data, week), {
+      this.renderWeek(snapshot.parseTimetable(cached.data, week, term.startDate), {
         sourceText: request.isMockEnabled() ? '示例数据' : (cached.stale ? '离线快照' : '本地快照'),
         stale: !!cached.stale,
         updatedText: dateUtil.formatRelative(cached.savedAt),
@@ -178,7 +180,7 @@ Page({
     try {
       const raw = await snapshot.fetchTimetable(term.id, week);
       if (this.data.viewWeek !== week) return; // 周已切换，丢弃旧响应
-      this.renderWeek(snapshot.parseTimetable(raw, week), {
+      this.renderWeek(snapshot.parseTimetable(raw, week, term.startDate), {
         sourceText: request.isMockEnabled() ? '示例数据' : '已同步',
         stale: false,
         updatedText: '刚刚',

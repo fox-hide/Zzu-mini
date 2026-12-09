@@ -89,13 +89,15 @@ function request(options) {
       },
       fail(err) {
         const errMsg = (err && err.errMsg) || '';
-        const timedOut = /timeout/i.test(errMsg);
-        reject(
-          new ApiError(
-            timedOut ? 'NETWORK_TIMEOUT' : 'UNKNOWN',
-            '网络请求失败：' + (errMsg || getErrorMessage(timedOut ? 'NETWORK_TIMEOUT' : 'UNKNOWN'))
-          )
-        );
+        // 把底层 errMsg 翻译成用户能看懂的提示；原始文案只留在 detail 里，不直接展示
+        let code = 'NETWORK_ERROR';
+        if (/timeout/i.test(errMsg)) code = 'NETWORK_TIMEOUT';
+        else if (/not in domain list|url not in domain|domain list/i.test(errMsg)) code = 'DOMAIN_NOT_CONFIGURED';
+        else if (/ssl|tls|certificate/i.test(errMsg)) code = 'NETWORK_ERROR';
+        else if (/abort/i.test(errMsg)) code = 'NETWORK_ERROR';
+        const error = new ApiError(code, getErrorMessage(code));
+        error.detail = errMsg;
+        reject(error);
       },
     });
   });

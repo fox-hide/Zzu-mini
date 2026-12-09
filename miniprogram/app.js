@@ -106,6 +106,11 @@ App({
     request.setUserToken(null);
     cache.removeCache(SESSION_KEY);
 
+    this.goLogin();
+  },
+
+  // 跳登录页：登录页已在栈顶时不重复压栈；页面栈快满时用 redirectTo，避免跳转失败
+  goLogin() {
     if (this._loginRedirecting) return;
     const pages = getCurrentPages();
     const current = pages.length ? pages[pages.length - 1] : null;
@@ -113,8 +118,18 @@ App({
     this._loginRedirecting = true;
     setTimeout(() => {
       this._loginRedirecting = false;
-      wx.navigateTo({ url: '/pages/login/login' });
+      const stack = getCurrentPages();
+      const url = '/pages/login/login';
+      if (stack.length >= 9) wx.redirectTo({ url });
+      else wx.navigateTo({ url });
     }, 300);
+  },
+
+  // 页面入口统一用它判断登录：已登录返回 true，否则跳登录页并返回 false
+  requireLogin() {
+    if (request.getUserToken()) return true;
+    this.goLogin();
+    return false;
   },
 
   // 首次启动生成唯一 deviceId：zzu-mini-<12位十六进制>，禁止使用 ZZU.Py 公共默认值

@@ -4,6 +4,8 @@ const snapshot = require('../../store/snapshot');
 const dateUtil = require('../../utils/date');
 const theme = require('../../utils/theme');
 
+const WEEKDAY_CN = ['日', '一', '二', '三', '四', '五', '六'];
+
 function colorFor(s) {
   return theme.solidFor(s);
 }
@@ -74,7 +76,7 @@ Page({
     let sessions = [];
     if (term && week != null) {
       const ttC = snapshot.readSnapshot(`timetable:${term.id}:${week}`);
-      if (ttC) sessions = snapshot.parseTimetable(ttC.data, week);
+      if (ttC) sessions = snapshot.parseTimetable(ttC.data, week, term.startDate);
     }
 
     const energyC = snapshot.readSnapshot('energy');
@@ -99,10 +101,7 @@ Page({
   },
 
   async refresh() {
-    if (!request.isMockEnabled() && !request.getUserToken()) {
-      wx.navigateTo({ url: '/pages/login/login' });
-      return;
-    }
+    if (!request.isMockEnabled() && !app.requireLogin()) return;
     this.setData({ loading: true });
 
     const termR = await safe(() => snapshot.loadTermWithWeek());
@@ -118,7 +117,7 @@ Page({
       if (term.id != null && term.currentWeek != null) {
         const ttR = await safe(() => snapshot.fetchTimetable(term.id, term.currentWeek));
         if (ttR.ok) {
-          sessions = snapshot.parseTimetable(ttR.data, term.currentWeek);
+          sessions = snapshot.parseTimetable(ttR.data, term.currentWeek, term.startDate);
         }
       }
     }
@@ -179,7 +178,7 @@ Page({
         }
         nextClass = {
           name: s.name,
-          place: s.rooms.join(' / ') || s.building || '地点待定',
+          place: (s.rooms || []).join(' / ') || s.building || '地点待定',
           unit: `第${s.startUnit}-${s.endUnit}节`,
           time: endClock ? startClock + '-' + endClock : startClock,
           status,
@@ -187,6 +186,29 @@ Page({
           color: colorFor(s.courseId || s.name),
         };
         break;
+      }
+    }
+
+    // 今天已无课：改为提示本周内最近的一节课，避免卡片直接消失
+    if (!nextClass) {
+      const todayStr = dateUtil.todayStr();
+      const upcoming = sessions
+        .filter((s) => s.date && s.date > todayStr)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.startUnit - b.startUnit);
+      if (upcoming.length) {
+        const s = upcoming[0];
+        const diff = (Number(s.weekday) - wd + 7) % 7;
+        const startClock = dateUtil.unitStartLabel(s.startUnit);
+        const endClock = (dateUtil.unitTime(s.endUnit) || {}).end || '';
+        nextClass = {
+          name: s.name,
+          place: (s.rooms || []).join(' / ') || s.building || '地点待定',
+          unit: '周' + WEEKDAY_CN[s.weekday % 7] + ' · 第' + s.startUnit + '-' + s.endUnit + '节',
+          time: endClock ? startClock + '-' + endClock : startClock,
+          status: diff === 1 ? '明天' : s.date.slice(5).replace('-', '/'),
+          state: 'later',
+          color: colorFor(s.courseId || s.name),
+        };
       }
     }
 
@@ -198,7 +220,7 @@ Page({
       time: dateUtil.unitStartLabel(s.startUnit),
       dateTime: `${s.date || todayStr} ${dateUtil.unitStartLabel(s.startUnit)}-${(dateUtil.unitTime(s.endUnit) || {}).end || ''}`,
       title: s.name,
-      subtitle: s.rooms.join(' / ') || s.building,
+      subtitle: (s.rooms || []).join(' / ') || s.building || '',
       color: colorFor(s.courseId || s.name),
     }));
 

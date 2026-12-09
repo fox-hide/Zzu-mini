@@ -107,13 +107,13 @@ Page({
   },
 
   async onSync() {
-    if (!request.getUserToken() && !request.isMockEnabled()) {
-      wx.navigateTo({ url: '/pages/login/login' });
-      return;
-    }
+    if (!request.isMockEnabled() && !app.requireLogin()) return;
     this.setData({ syncing: true });
     try {
-      await snapshot.loadTermWithWeek();
+      const term = await snapshot.loadTermWithWeek();
+      if (term && term.id != null && term.currentWeek != null) {
+        await snapshot.fetchTimetable(term.id, term.currentWeek);
+      }
       await snapshot.fetchExams();
       wx.showToast({ title: '同步完成', icon: 'success' });
     } catch (e) {
@@ -123,8 +123,9 @@ Page({
   },
 
   onClearCache() {
-    cache.clearAllCache();
-    wx.showToast({ title: '已清除缓存', icon: 'success' });
+    // 只清业务快照：房间绑定、本地任务和登录态都保留
+    cache.clearDataCache();
+    wx.showToast({ title: '已清除数据缓存', icon: 'success' });
   },
 
   onResetDevice() {

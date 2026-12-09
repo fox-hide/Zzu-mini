@@ -135,6 +135,11 @@
   color: #0f9d58;
 }
 
+.next-status.later {
+  background: #f2f3f6;
+  color: #6b7688;
+}
+
 .next-status.soon {
   background: #e8f0fe;
   color: #1456c4;
