@@ -31,7 +31,7 @@ const AUTH_CACHE_TTL_MS = 5 * 60 * 1000;
 const AUTH_CACHE_MAX = 50;
 const authCache = new Map();
 // 学校一卡通：空调用电是照明用电的下一级表位，房间号 +4000
-// 例：照明 101-42--83-425 -> 空调 101-42--84-4425
+// 例：照明 999-99--83-101 -> 空调 999-99--84-4101
 const AC_ROOM_OFFSET = Number(process.env.AC_ROOM_OFFSET || 4000);
 const AC_LEVEL_OFFSET = Number(process.env.AC_LEVEL_OFFSET || 1);
 
@@ -122,7 +122,7 @@ function parseTemplates(resultData) {
   };
 }
 
-// room 形如 "area-building--unit-room"（如 101-42--83-425）
+// room 形如 "area-building--unit-room"（如 999-99--83-101）
 function parseRoom(room, locationInfo) {
   const text = String(room || '').trim();
   const parts = text.split('--');

@@ -37,7 +37,7 @@
   <view class="manual-toggle" bindtap="toggleManual">{{showManual ? '收起手动输入' : '找不到房间？手动输入房间号'}}</view>
   <view wx:if="{{showManual}}" class="manual-box">
     <view class="field-label">照明房间号</view>
-    <input class="field-input" placeholder="如 101-42--83-426" value="{{lightRoom}}" bindinput="onLightInput" />
+    <input class="field-input" placeholder="如 999-99--83-101" value="{{lightRoom}}" bindinput="onLightInput" />
     <view class="field-label" style="margin-top: 20rpx;">空调房间号（可留空）</view>
     <input class="field-input" placeholder="留空自动按照明 +4000 推导" value="{{acRoom}}" bindinput="onAcInput" />
     <button class="btn btn-outline" style="margin-top: 20rpx;" bindtap="onSaveRooms">保存手动房间</button>
